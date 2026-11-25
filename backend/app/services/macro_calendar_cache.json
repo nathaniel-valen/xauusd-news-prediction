@@ -1,0 +1,782 @@
+[
+  {
+    "date": "2026-11-10",
+    "time": "12:15",
+    "impact": "MEDIUM",
+    "title": "ADP Employment Change Weekly",
+    "actual": "19500",
+    "forecast": "-",
+    "previous": "16750",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-11-10",
+    "time": "13:15",
+    "impact": "MEDIUM",
+    "title": "ADP Employment Change Weekly",
+    "actual": "19250",
+    "forecast": "-",
+    "previous": "19500",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-11-10",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Core Inflation Rate MoM",
+    "actual": "0.3%",
+    "forecast": "0.2%",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-10",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Inflation Rate MoM",
+    "actual": "0.4%",
+    "forecast": "0.3%",
+    "previous": "0.6%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-10",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Inflation Rate MoM NSA",
+    "actual": "0.17%",
+    "forecast": "-",
+    "previous": "0.59%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-10",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "CPI-W",
+    "actual": "331.147",
+    "forecast": "-",
+    "previous": "330.654",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-10",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "CPI",
+    "actual": "337.511",
+    "forecast": "337.042",
+    "previous": "336.94",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-10",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "CPI seasonally adjusted",
+    "actual": "337.48",
+    "forecast": "-",
+    "previous": "336.3",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-12",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Initial Jobless Claims",
+    "actual": "202",
+    "forecast": "195",
+    "previous": "191",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-11-13",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "PPI MoM",
+    "actual": "0.3%",
+    "forecast": "0.4%",
+    "previous": "1.4%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-13",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Core PPI MoM",
+    "actual": "0.3%",
+    "forecast": "0.3%",
+    "previous": "0.8%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-17",
+    "time": "13:15",
+    "impact": "MEDIUM",
+    "title": "ADP Employment Change Weekly",
+    "actual": "23000",
+    "forecast": "-",
+    "previous": "19250",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-11-17",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Retail Sales Ex Autos MoM",
+    "actual": "0.6%",
+    "forecast": "0.4%",
+    "previous": "1.1%",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-11-17",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Retail Sales MoM",
+    "actual": "0.2%",
+    "forecast": "0.2%",
+    "previous": "0.8%",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-11-19",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Philadelphia Fed Manufacturing Index",
+    "actual": "6.3",
+    "forecast": "20",
+    "previous": "20.9",
+    "category": "FOMC / SUKU BUNGA"
+  },
+  {
+    "date": "2026-11-19",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Initial Jobless Claims",
+    "actual": "202",
+    "forecast": "197",
+    "previous": "202",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-11-23",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Chicago Fed National Activity Index",
+    "actual": "-0.06",
+    "forecast": "-",
+    "previous": "0.05",
+    "category": "FOMC / SUKU BUNGA"
+  },
+  {
+    "date": "2026-11-23",
+    "time": "14:45",
+    "impact": "MEDIUM",
+    "title": "S&P Global Services PMI Flash",
+    "actual": "-",
+    "forecast": "55.7",
+    "previous": "-",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-11-23",
+    "time": "14:45",
+    "impact": "MEDIUM",
+    "title": "S&P Global Composite PMI Flash",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-11-23",
+    "time": "14:45",
+    "impact": "MEDIUM",
+    "title": "S&P Global Manufacturing PMI Flash",
+    "actual": "-",
+    "forecast": "54.5",
+    "previous": "-",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-11-24",
+    "time": "13:15",
+    "impact": "MEDIUM",
+    "title": "ADP Employment Change Weekly",
+    "actual": "21000",
+    "forecast": "-",
+    "previous": "23000",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Services Prices ex Energy & Housing MoM",
+    "actual": "0.3%",
+    "forecast": "-",
+    "previous": "0.4%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Prices ex Food, Energy & Housing MoM",
+    "actual": "0.3%",
+    "forecast": "-",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Price Index MoM",
+    "actual": "0.3%",
+    "forecast": "0.3%",
+    "previous": "0.5%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Core PCE Price Index MoM",
+    "actual": "0.3%",
+    "forecast": "0.3%",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Price Index YoY",
+    "actual": "3.8%",
+    "forecast": "3.8%",
+    "previous": "3.7%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "GDP Price Index QoQ 2nd Est",
+    "actual": "1.8%",
+    "forecast": "2.3%",
+    "previous": "6.4%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "GDP Growth Rate QoQ 2nd Est",
+    "actual": "4.3%",
+    "forecast": "3.5%",
+    "previous": "1.5%",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Prices ex Food, Energy & Housing QoQ 2nd Est",
+    "actual": "2.4%",
+    "forecast": "-",
+    "previous": "3.4%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Services Prices ex Energy & Housing QoQ 2nd Est",
+    "actual": "3%",
+    "forecast": "-",
+    "previous": "3.7%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-11-25",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Initial Jobless Claims",
+    "actual": "189",
+    "forecast": "200",
+    "previous": "202",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-11-30",
+    "time": "14:45",
+    "impact": "MEDIUM",
+    "title": "Chicago PMI",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "55.3",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-11-30",
+    "time": "15:30",
+    "impact": "MEDIUM",
+    "title": "Dallas Fed Manufacturing Index",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "13.4",
+    "category": "FOMC / SUKU BUNGA"
+  },
+  {
+    "date": "2026-12-01",
+    "time": "15:00",
+    "impact": "MEDIUM",
+    "title": "ISM Manufacturing Employment",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "52.4",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-12-01",
+    "time": "15:00",
+    "impact": "HIGH",
+    "title": "ISM Manufacturing PMI",
+    "actual": "-",
+    "forecast": "55.2",
+    "previous": "55.5",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-12-02",
+    "time": "13:15",
+    "impact": "MEDIUM",
+    "title": "ADP Employment Change",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "86",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-03",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Initial Jobless Claims",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "189",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-03",
+    "time": "15:00",
+    "impact": "HIGH",
+    "title": "ISM Services PMI",
+    "actual": "-",
+    "forecast": "54.5",
+    "previous": "54.5",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-12-04",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Average Hourly Earnings MoM",
+    "actual": "-",
+    "forecast": "0.3%",
+    "previous": "0.4%",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-04",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Average Hourly Earnings YoY",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "3.1%",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-04",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Non Farm Payrolls",
+    "actual": "-",
+    "forecast": "90",
+    "previous": "165",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-04",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Unemployment Rate",
+    "actual": "-",
+    "forecast": "4.1%",
+    "previous": "4.1%",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-07",
+    "time": "16:00",
+    "impact": "MEDIUM",
+    "title": "United States-NY Fed Consumer Expectation-NY Fed Inflation Expectation 1yr *",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "3.9%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-08",
+    "time": "13:15",
+    "impact": "MEDIUM",
+    "title": "ADP Employment Change Weekly",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "21000",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-09",
+    "time": "19:00",
+    "impact": "HIGH",
+    "title": "Interest Rate",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "FOMC / SUKU BUNGA"
+  },
+  {
+    "date": "2026-12-09",
+    "time": "19:00",
+    "impact": "MEDIUM",
+    "title": "Interest Rate on Reserve Balances",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "FOMC / SUKU BUNGA"
+  },
+  {
+    "date": "2026-12-09",
+    "time": "19:00",
+    "impact": "MEDIUM",
+    "title": "Interest Rate Projection - 3rd Yr",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "3.6%",
+    "category": "FOMC / SUKU BUNGA"
+  },
+  {
+    "date": "2026-12-10",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Core Inflation Rate MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-10",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Core Inflation Rate YoY",
+    "actual": "-",
+    "forecast": "2.7%",
+    "previous": "2.6%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-10",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Inflation Rate MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.4%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-10",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Inflation Rate MoM NSA",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.17%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-10",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "CPI-W",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "331.147",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-10",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "CPI",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "337.511",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-10",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Inflation Rate YoY",
+    "actual": "-",
+    "forecast": "3.9%",
+    "previous": "3.7%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-10",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "CPI seasonally adjusted",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "337.48",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-10",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Initial Jobless Claims",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-15",
+    "time": "13:15",
+    "impact": "MEDIUM",
+    "title": "ADP Employment Change Weekly",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-15",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "PPI MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-15",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Core PPI MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-16",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Retail Sales Ex Autos MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.6%",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-12-16",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Retail Sales MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.2%",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-12-16",
+    "time": "14:45",
+    "impact": "MEDIUM",
+    "title": "S&P Global Services PMI Flash",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-12-16",
+    "time": "14:45",
+    "impact": "MEDIUM",
+    "title": "S&P Global Composite PMI Flash",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-12-16",
+    "time": "14:45",
+    "impact": "MEDIUM",
+    "title": "S&P Global Manufacturing PMI Flash",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-12-17",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Philadelphia Fed Manufacturing Index",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "6.3",
+    "category": "FOMC / SUKU BUNGA"
+  },
+  {
+    "date": "2026-12-17",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Initial Jobless Claims",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-21",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Chicago Fed National Activity Index",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-0.06",
+    "category": "FOMC / SUKU BUNGA"
+  },
+  {
+    "date": "2026-12-22",
+    "time": "13:15",
+    "impact": "MEDIUM",
+    "title": "ADP Employment Change Weekly",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "NFP / KETENAGAKERJAAN"
+  },
+  {
+    "date": "2026-12-23",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Services Prices ex Energy & Housing MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-23",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Prices ex Food, Energy & Housing MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-23",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Price Index MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-23",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "Core PCE Price Index MoM",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "0.3%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-23",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Price Index YoY",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "3.8%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-23",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "GDP Price Index QoQ Final",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "6.1%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-23",
+    "time": "13:30",
+    "impact": "HIGH",
+    "title": "GDP Growth Rate QoQ Final",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "2.2%",
+    "category": "AKTIVITAS / GDP"
+  },
+  {
+    "date": "2026-12-23",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Prices ex Food, Energy & Housing QoQ Final",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "3.1%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-23",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "PCE Services Prices ex Energy & Housing QoQ Final",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "3.6%",
+    "category": "INFLASI (CPI / PPI)"
+  },
+  {
+    "date": "2026-12-24",
+    "time": "13:30",
+    "impact": "MEDIUM",
+    "title": "Initial Jobless Claims",
+    "actual": "-",
+    "forecast": "-",
+    "previous": "-",
+    "category": "NFP / KETENAGAKERJAAN"
+  }
+]
