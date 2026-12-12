@@ -579,11 +579,8 @@ class CalendarService:
             matched = [e for e in events if e.get("title", "").lower() == "interest rate"]
             default_dt, default_fc = "2026-12-09T19:00:00Z", 4.25
         elif cat == "CPI":
-            matched = [
-                e
-                for e in events
-                if e.get("title", "").lower() in ("core inflation rate mom", "inflation rate mom")
-            ]
+            core_matched = [e for e in events if e.get("title", "").lower() == "core inflation rate mom"]
+            matched = core_matched or [e for e in events if e.get("title", "").lower() == "inflation rate mom"]
             default_dt, default_fc = "2026-12-10T13:30:00Z", 0.2
         elif cat == "PPI":
             matched = [e for e in events if e.get("title", "").lower() == "ppi mom"]
@@ -629,6 +626,11 @@ class CalendarService:
                 "last_released_actual_raw": latest_released.get("actual") if latest_released else None,
                 "last_released_forecast_raw": latest_released.get("forecast") if latest_released else None,
                 "last_released_date": latest_released.get("date") if latest_released else None,
+                "last_released_dt_utc": (
+                    f"{latest_released.get('date_raw') or latest_released.get('date')}T{latest_released.get('time_utc', '13:30')}:00Z"
+                    if latest_released
+                    else None
+                ),
                 "last_released_status": latest_released.get("status") if latest_released else None,
             }
 
@@ -654,6 +656,9 @@ class CalendarService:
                 "last_released_actual_raw": latest_released.get("actual"),
                 "last_released_forecast_raw": latest_released.get("forecast"),
                 "last_released_date": latest_released.get("date"),
+                "last_released_dt_utc": (
+                    f"{latest_date_raw}T{latest_released.get('time_utc', '13:30')}:00Z"
+                ),
                 "last_released_status": latest_released.get("status"),
             }
 

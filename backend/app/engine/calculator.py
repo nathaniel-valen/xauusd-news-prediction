@@ -76,6 +76,7 @@ class PredictionCalculator:
         previous: float,
         is_inverse: bool = False,
         unit: str = "",
+        item_id: str = "",
     ) -> tuple[float, float]:
         """
         Returns (raw_diff, surprise_pct).
@@ -85,8 +86,8 @@ class PredictionCalculator:
         """
         diff = actual - consensus
         if unit == "pts":
-            # Diffusion indices (PMI/Prices/Employment) typically move 1-5 pts per surprise
-            base = 10.0
+            # Regional Fed diffusion indices (e.g. Philly Fed) swing ~15-25 pts vs ISM ~3-5 pts
+            base = 20.0 if "philly" in item_id else 10.0
         elif unit == "%":
             # Prevent tiny MoM denominators (like 0.1% or 0.2%) from producing 300% spikes
             base = max(abs(consensus), abs(previous), 0.5)
@@ -121,6 +122,8 @@ class PredictionCalculator:
         is_target_released = bool(target_info and target_info.get("is_released"))
         is_estimated_schedule = bool(target_info and target_info.get("is_estimated_schedule"))
         last_rel_date = target_info.get("last_released_date") if target_info else None
+        last_rel_dt_str = target_info.get("last_released_dt_utc") if target_info else None
+        last_rel_dt = _parse_target_dt(last_rel_dt_str) if last_rel_dt_str else None
         target_dt = _parse_target_dt(scheduled_datetime)
         now_utc = datetime.now(timezone.utc)
 
@@ -153,12 +156,13 @@ class PredictionCalculator:
                     if _parse_num(ev.get("actual")) is not None
                     and (_ev_utc_dt(ev) is None or _ev_utc_dt(ev) <= target_dt)  # type: ignore[operator]
                 ]
-                # When rolled into next month's cycle, only count releases that occurred AFTER the previous cycle's target release
-                if is_estimated_schedule and last_rel_date:
+                # Exclude releases that happened on or before the previous cycle's target release
+                # so prior-month prints (e.g. Dec 4 Hourly Earnings) don't bleed into the new cycle (e.g. Jan 8 NFP).
+                if last_rel_dt is not None:
                     released_evs = [
                         ev
                         for ev in released_evs_all
-                        if str(ev.get("date", "")) > str(last_rel_date)
+                        if _ev_utc_dt(ev) is not None and _ev_utc_dt(ev) > last_rel_dt  # type: ignore[operator]
                     ]
                 else:
                     released_evs = released_evs_all
@@ -215,17 +219,19 @@ class PredictionCalculator:
                     release_date = f"{upcoming.get('date')} • {upcoming.get('time_wib')} WIB"
                     next_upcoming_date = release_date
                     impact_level = upcoming.get("impact", impact_level)
-                elif is_estimated_schedule and released_evs_all:
-                    # Simultaneous indicator for next month not yet published in calendar feed
+                elif released_evs_all:
+                    # Next cycle slot for this indicator hasn't been published in the calendar feed yet
                     prev_rel = released_evs_all[-1]
                     actual = None
                     prev_val_num = _parse_num(prev_rel.get("actual"))
                     previous = prev_val_num if prev_val_num is not None else previous
                     consensus = previous
-                    # Convert target_dt to WIB string
-                    target_wib = target_dt + timedelta(hours=7)
-                    release_date = f"{target_wib.strftime('%Y-%m-%d • %H:%M')} WIB"
-                    next_upcoming_date = release_date
+                    if category_str == "NFP" and item["id"] == "avg_hourly_earnings_nfp":
+                        target_wib = target_dt + timedelta(hours=7)
+                        release_date = f"{target_wib.strftime('%Y-%m-%d • %H:%M')} WIB"
+                    else:
+                        release_date = "Menunggu Jadwal Kalender"
+                    next_upcoming_date = None
                     impact_level = prev_rel.get("impact", impact_level)
                     last_released_ref = (
                         f"Rilis sebelumnya: {prev_rel.get('actual')} ({prev_rel.get('date')})"
@@ -237,7 +243,7 @@ class PredictionCalculator:
             unit = item["unit"]
 
             if is_released and actual is not None:
-                diff, pct = cls.calculate_surprise(actual, consensus, previous, is_inv, unit)
+                diff, pct = cls.calculate_surprise(actual, consensus, previous, is_inv, unit, item["id"])
                 # Bounded score [-100, +100]
                 sub_score = max(-100.0, min(100.0, pct * 2.5))
 
@@ -357,8 +363,6 @@ class PredictionCalculator:
         target_actual_num = target_info.get("actual_numeric") if target_info else None
         target_status = target_info.get("status") if target_info else "PENDING"
         consensus_raw = target_info.get("consensus_raw") if target_info else None
-        if consensus_raw is None and not is_estimated_schedule:
-            consensus_raw = _fmt_num(consensus_val, config["unit"])
         previous_raw = target_info.get("previous_raw") if target_info else None
         last_rel_actual = target_info.get("last_released_actual_raw") if target_info else None
         last_rel_fc = target_info.get("last_released_forecast_raw") if target_info else None

@@ -389,27 +389,26 @@ export const XauusdPredictionView: React.FC<XauusdPredictionViewProps> = ({
               <div className="rounded-lg border border-slate-800 bg-[#0F141E] p-2.5 text-center">
                 <div className="text-[10px] text-slate-400">Konsensus</div>
                 <div className="mt-1 text-xs sm:text-sm font-bold text-white">
-                  {currentDetail.consensus_raw
-                    ? currentDetail.consensus_raw
-                    : currentDetail.is_estimated_schedule
-                    ? "Menunggu"
-                    : `${currentDetail.consensus_numeric}${currentDetail.unit}`}
+                  {currentDetail.consensus_raw || "Menunggu"}
                 </div>
               </div>
               <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-center">
                 <div className="text-[10px] text-amber-300 font-semibold">Estimasi Model</div>
                 <div className="mt-1 text-sm font-bold text-white">
-                  {currentDetail.is_estimated_schedule && releasedPrecursors.length === 0
+                  {releasedPrecursors.length === 0 || !currentDetail.consensus_raw
                     ? "Menunggu"
                     : `${currentDetail.model_predicted_val}${currentDetail.unit}`}
                 </div>
               </div>
               <div className="rounded-lg border border-slate-800 bg-[#0F141E] p-2.5 text-center">
                 <div className="text-[10px] text-slate-400">
-                  {currentDetail.is_estimated_schedule ? "Prev (Aktual Lalu)" : "Rentang"}
+                  {!currentDetail.consensus_raw || currentDetail.is_estimated_schedule
+                    ? "Prev (Aktual Lalu)"
+                    : "Rentang"}
                 </div>
                 <div className="mt-1 text-xs font-semibold text-slate-200">
-                  {currentDetail.is_estimated_schedule && currentDetail.previous_raw
+                  {(!currentDetail.consensus_raw || currentDetail.is_estimated_schedule) &&
+                  currentDetail.previous_raw
                     ? currentDetail.previous_raw
                     : `${currentDetail.model_range_low}–${currentDetail.model_range_high}${currentDetail.unit}`}
                 </div>
