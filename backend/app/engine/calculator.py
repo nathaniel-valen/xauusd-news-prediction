@@ -1,38 +1,105 @@
 import math
 import re
-from typing import Dict, Any, List, Optional
-from app.models.schemas import (
-    SentimentDirection,
-    PrecursorItem,
-    RealWorldConfluence,
-    PredictionDetail,
-    EventCategory
-)
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional
+
 from app.engine.precursors_config import EVENT_PRECURSORS_CONFIG
+from app.models.schemas import (
+    EventCategory,
+    PrecursorItem,
+    PredictionDetail,
+    RealWorldConfluence,
+    SentimentDirection,
+)
 from app.services.calendar_service import calendar_service
 
-def _parse_num(val_str: Optional[str]) -> Optional[float]:
-    if not val_str or val_str == "-":
+
+def _parse_num(val: Any) -> Optional[float]:
+    if val is None:
         return None
-    clean = re.sub(r"[^\d.-]", "", str(val_str))
+    if isinstance(val, (int, float)):
+        return float(val)
+    s = str(val).strip()
+    if not s or s == "-" or s.lower() == "none":
+        return None
+    clean = re.sub(r"[^\d.-]", "", s)
+    if not clean or clean in ("-", ".", "-."):
+        return None
     try:
         return float(clean)
     except ValueError:
         return None
 
+
+def _fmt_num(val: Optional[float], unit: str) -> str:
+    if val is None:
+        return "-"
+    u = f" {unit}" if unit and unit != "%" else (unit or "")
+    if abs(val) >= 100 or float(val).is_integer():
+        return f"{val:g}{u}"
+    return f"{val:.2f}".rstrip("0").rstrip(".") + u
+
+
+def _to_xau_bias(usd_signal: SentimentDirection) -> str:
+    if usd_signal == SentimentDirection.BULLISH_USD:
+        return "BEARISH_XAU"
+    if usd_signal == SentimentDirection.BEARISH_USD:
+        return "BULLISH_XAU"
+    return "NEUTRAL"
+
+
+def _ev_utc_dt(ev: Dict[str, Any]) -> Optional[datetime]:
+    date_raw = ev.get("date_raw") or ev.get("date")
+    time_utc = ev.get("time_utc") or "13:30"
+    if not date_raw:
+        return None
+    try:
+        return datetime.strptime(f"{date_raw} {time_utc}", "%Y-%m-%d %H:%M").replace(
+            tzinfo=timezone.utc
+        )
+    except Exception:
+        return None
+
+
+def _parse_target_dt(scheduled_datetime: str) -> datetime:
+    try:
+        return datetime.fromisoformat(scheduled_datetime.replace("Z", "+00:00"))
+    except Exception:
+        return datetime.now(timezone.utc)
+
+
 class PredictionCalculator:
     @staticmethod
-    def calculate_surprise(actual: float, consensus: float, previous: float, is_inverse: bool = False) -> tuple[float, float]:
+    def calculate_surprise(
+        actual: float,
+        consensus: float,
+        previous: float,
+        is_inverse: bool = False,
+        unit: str = "",
+    ) -> tuple[float, float]:
         """
         Returns (raw_diff, surprise_pct).
-        Positive surprise = positive for USD (unless is_inverse is True).
+        Positive surprise_pct = positive for USD (unless is_inverse is True).
+        Uses unit-aware scaling so small percentage bases (~0.2%) don't explode
+        and 50-centered PMI diffusion indices aren't underweighted.
         """
         diff = actual - consensus
-        base = abs(consensus) if abs(consensus) > 1e-4 else (abs(previous) if abs(previous) > 1e-4 else 1.0)
+        if unit == "pts":
+            # Diffusion indices (PMI/Prices/Employment) typically move 1-5 pts per surprise
+            base = 10.0
+        elif unit == "%":
+            # Prevent tiny MoM denominators (like 0.1% or 0.2%) from producing 300% spikes
+            base = max(abs(consensus), abs(previous), 0.5)
+        else:
+            base = (
+                abs(consensus)
+                if abs(consensus) > 1e-4
+                else (abs(previous) if abs(previous) > 1e-4 else 1.0)
+            )
         pct = (diff / base) * 100.0
-        
+
         if is_inverse:
-            return -diff, -pct
+            return diff, -pct
         return diff, pct
 
     @classmethod
@@ -41,169 +108,232 @@ class PredictionCalculator:
         category_str: str,
         consensus_val: float,
         scheduled_datetime: str,
-        custom_precursors: Optional[Dict[str, float]] = None,
-        custom_real_world_val: Optional[float] = None,
-        include_real_world: bool = False
+        target_info: Optional[Dict[str, Any]] = None,
     ) -> PredictionDetail:
         config = EVENT_PRECURSORS_CONFIG.get(category_str)
         if not config:
             raise ValueError(f"Category {category_str} is not configured.")
 
-        # 1. Process Official Precursors (Total 85%) — synced with live/cached calendar
         macro_events = calendar_service.get_live_macro_calendar()
         processed_precursors: List[PrecursorItem] = []
         weighted_official_score = 0.0
-        total_official_weight = config["official_weight_total"]  # 0.85
         released_weight = 0.0
+        is_target_released = bool(target_info and target_info.get("is_released"))
+        is_estimated_schedule = bool(target_info and target_info.get("is_estimated_schedule"))
+        last_rel_date = target_info.get("last_released_date") if target_info else None
+        target_dt = _parse_target_dt(scheduled_datetime)
+        now_utc = datetime.now(timezone.utc)
 
         for item in config["official_precursors"]:
-            item_id = item["id"]
             consensus = item["default_consensus"]
             previous = item["default_previous"]
-            release_date = item.get("release_date", "Jadwal Rilis")
+            release_date = item.get("release_date", "Jadwal Kalender AS")
+            next_upcoming_date: Optional[str] = None
+            last_released_ref: Optional[str] = None
             actual = item.get("default_actual")
+            impact_level = item.get("impact_level", "MEDIUM")
+            data_period = item.get("data_period", "Bulanan")
 
             cal_match = item.get("calendar_match")
             if cal_match and macro_events:
                 exact = item.get("exact_match", False)
                 cal_l = cal_match.lower()
                 matched = [
-                    ev for ev in macro_events
-                    if (ev.get("title", "").lower() == cal_l if exact else cal_l in ev.get("title", "").lower())
+                    ev
+                    for ev in macro_events
+                    if (
+                        ev.get("title", "").lower() == cal_l
+                        if exact
+                        else cal_l in ev.get("title", "").lower()
+                    )
                 ]
-                released_evs = [ev for ev in matched if _parse_num(ev.get("actual")) is not None]
-                pending_evs = [ev for ev in matched if _parse_num(ev.get("actual")) is None]
+                released_evs_all = [
+                    ev
+                    for ev in matched
+                    if _parse_num(ev.get("actual")) is not None
+                    and (_ev_utc_dt(ev) is None or _ev_utc_dt(ev) <= target_dt)  # type: ignore[operator]
+                ]
+                # When rolled into next month's cycle, only count releases that occurred AFTER the previous cycle's target release
+                if is_estimated_schedule and last_rel_date:
+                    released_evs = [
+                        ev
+                        for ev in released_evs_all
+                        if str(ev.get("date", "")) > str(last_rel_date)
+                    ]
+                else:
+                    released_evs = released_evs_all
 
-                if released_evs:
-                    latest = released_evs[-1]  # Most recent released event
-                    actual = _parse_num(latest.get("actual"))
-                    prev_parsed = _parse_num(latest.get("previous"))
-                    fc_parsed = _parse_num(latest.get("forecast"))
-                    previous = prev_parsed if prev_parsed is not None else previous
-                    consensus = fc_parsed if fc_parsed is not None else previous
-                    release_date = f"{latest.get('date')} • {latest.get('time_wib')} WIB"
-                elif pending_evs:
-                    upcoming = pending_evs[0]  # Earliest upcoming scheduled event
+                pending_evs = [
+                    ev for ev in matched if _parse_num(ev.get("actual")) is None
+                ]
+                pending_before_target = [
+                    ev
+                    for ev in pending_evs
+                    if _ev_utc_dt(ev) is not None
+                    and now_utc - timedelta(days=1) <= _ev_utc_dt(ev) < target_dt  # type: ignore[operator]
+                ]
+
+                if not is_target_released and pending_before_target:
+                    upcoming = pending_before_target[0]
                     actual = None
                     prev_parsed = _parse_num(upcoming.get("previous"))
                     fc_parsed = _parse_num(upcoming.get("forecast"))
                     previous = prev_parsed if prev_parsed is not None else previous
                     consensus = fc_parsed if fc_parsed is not None else previous
                     release_date = f"{upcoming.get('date')} • {upcoming.get('time_wib')} WIB"
-
-            if custom_precursors and item_id in custom_precursors:
-                actual = custom_precursors[item_id]
+                    next_upcoming_date = release_date
+                    impact_level = upcoming.get("impact", impact_level)
+                    if released_evs_all:
+                        prev_rel = released_evs_all[-1]
+                        last_released_ref = (
+                            f"Rilis sebelumnya: {prev_rel.get('actual')} ({prev_rel.get('date')})"
+                        )
+                elif released_evs:
+                    latest = released_evs[-1]
+                    actual = _parse_num(latest.get("actual"))
+                    prev_parsed = _parse_num(latest.get("previous"))
+                    fc_parsed = _parse_num(latest.get("forecast"))
+                    previous = prev_parsed if prev_parsed is not None else previous
+                    consensus = fc_parsed if fc_parsed is not None else previous
+                    release_date = f"{latest.get('date')} • {latest.get('time_wib')} WIB"
+                    impact_level = latest.get("impact", impact_level)
+                    future_evs = [
+                        ev
+                        for ev in pending_evs
+                        if _ev_utc_dt(ev) is not None and _ev_utc_dt(ev) >= now_utc - timedelta(days=1)  # type: ignore[operator]
+                    ]
+                    if future_evs:
+                        nxt = future_evs[0]
+                        next_upcoming_date = f"{nxt.get('date')} • {nxt.get('time_wib')} WIB"
+                elif pending_evs:
+                    upcoming = pending_evs[0]
+                    actual = None
+                    prev_parsed = _parse_num(upcoming.get("previous"))
+                    fc_parsed = _parse_num(upcoming.get("forecast"))
+                    previous = prev_parsed if prev_parsed is not None else previous
+                    consensus = fc_parsed if fc_parsed is not None else previous
+                    release_date = f"{upcoming.get('date')} • {upcoming.get('time_wib')} WIB"
+                    next_upcoming_date = release_date
+                    impact_level = upcoming.get("impact", impact_level)
+                elif is_estimated_schedule and released_evs_all:
+                    # Simultaneous indicator for next month not yet published in calendar feed
+                    prev_rel = released_evs_all[-1]
+                    actual = None
+                    prev_val_num = _parse_num(prev_rel.get("actual"))
+                    previous = prev_val_num if prev_val_num is not None else previous
+                    consensus = previous
+                    # Convert target_dt to WIB string
+                    target_wib = target_dt + timedelta(hours=7)
+                    release_date = f"{target_wib.strftime('%Y-%m-%d • %H:%M')} WIB"
+                    next_upcoming_date = release_date
+                    impact_level = prev_rel.get("impact", impact_level)
+                    last_released_ref = (
+                        f"Rilis sebelumnya: {prev_rel.get('actual')} ({prev_rel.get('date')})"
+                    )
 
             is_inv = item.get("is_inverse", False)
             weight = item["weight"]
             is_released = actual is not None
+            unit = item["unit"]
 
-            if is_released:
-                diff, pct = cls.calculate_surprise(actual, consensus, previous, is_inv)
-                # Map surprise into a bounded score [-100, +100]
-                sub_score = max(-100.0, min(100.0, pct * 4.0))
+            if is_released and actual is not None:
+                diff, pct = cls.calculate_surprise(actual, consensus, previous, is_inv, unit)
+                # Bounded score [-100, +100]
+                sub_score = max(-100.0, min(100.0, pct * 2.5))
 
-                if sub_score > 15:
+                if sub_score > 10:
                     sig = SentimentDirection.BULLISH_USD
-                    status_lbl = f"Bullish USD ({'+' if diff > 0 else ''}{diff:.1f} {item['unit']})"
-                elif sub_score < -15:
+                    status_lbl = f"USD Menguat ({diff:+.2g} {unit})".strip()
+                    reason_prefix = (
+                        f"Rilis aktual {_fmt_num(actual, unit)} (vs perkiraan/acuan {_fmt_num(consensus, unit)}). "
+                    )
+                    fundamental_reason = reason_prefix + item.get("bearish_xau_logic", item["note"])
+                elif sub_score < -10:
                     sig = SentimentDirection.BEARISH_USD
-                    status_lbl = f"Bearish USD ({'-' if diff < 0 else ''}{abs(diff):.1f} {item['unit']})"
+                    status_lbl = f"USD Melemah ({diff:+.2g} {unit})".strip()
+                    reason_prefix = (
+                        f"Rilis aktual {_fmt_num(actual, unit)} (vs perkiraan/acuan {_fmt_num(consensus, unit)}). "
+                    )
+                    fundamental_reason = reason_prefix + item.get("bullish_xau_logic", item["note"])
                 else:
                     sig = SentimentDirection.NEUTRAL
-                    status_lbl = f"Netral ({diff:+.1f} {item['unit']})"
+                    status_lbl = f"Sesuai Estimasi ({diff:+.2g} {unit})".strip()
+                    fundamental_reason = (
+                        f"Rilis aktual {_fmt_num(actual, unit)} relatif sejalan dengan perkiraan {_fmt_num(consensus, unit)}, "
+                        "sehingga tidak memicu kejutan besar terhadap arah USD maupun XAU/USD."
+                    )
 
                 weighted_official_score += weight * sub_score
                 released_weight += weight
             else:
                 pct = 0.0
-                sub_score = 0.0
                 sig = SentimentDirection.NEUTRAL
                 status_lbl = "Menunggu Rilis"
+                fundamental_reason = (
+                    f"Dijadwalkan rilis {release_date} dengan estimasi {_fmt_num(consensus, unit)}. "
+                    + item.get("pending_logic", item["note"])
+                )
 
             processed_precursors.append(
                 PrecursorItem(
                     name=item["name"],
                     category=item["category"],
-                    data_period=item.get("data_period", "Nov 2026"),
+                    impact_level=impact_level,
+                    data_period=data_period,
                     release_date=release_date,
+                    next_upcoming_date=next_upcoming_date,
+                    last_released_ref=last_released_ref,
                     is_released=is_released,
                     weight=weight,
                     previous_val=previous,
                     consensus_val=consensus,
                     actual_val=actual,
-                    unit=item["unit"],
+                    unit=unit,
                     is_inverse=is_inv,
                     surprise_pct=round(pct, 2),
                     signal=sig,
+                    xau_impact=_to_xau_bias(sig),
                     status_label=status_lbl,
-                    note=item["note"]
+                    note=item["note"],
+                    fundamental_reason=fundamental_reason,
                 )
             )
 
-        # Normalize official score across released precursors so far
         if released_weight > 0:
             official_score = max(-100.0, min(100.0, weighted_official_score / released_weight))
         else:
             official_score = 0.0
 
-        # 2. Process Real-World Confluence Factor (15%)
+        # Real-world field kept minimal for schema compatibility without skewing scores
         rw_cfg = config["real_world_factor"]
-        rw_prev = rw_cfg["default_previous"]
-        rw_curr = custom_real_world_val if custom_real_world_val is not None else rw_cfg["default_current"]
-        rw_weight = config["real_world_weight_total"]  # 0.15
-        rw_inv = rw_cfg.get("is_inverse", False)
-
-        rw_diff = rw_curr - rw_prev
-        rw_pct = (rw_diff / abs(rw_prev)) * 100.0 if abs(rw_prev) > 0 else 0.0
-        
-        # Invert if applicable
-        effective_rw_pct = -rw_pct if rw_inv else rw_pct
-        rw_score = max(-100.0, min(100.0, effective_rw_pct * 10.0))
-
-        if rw_score > 10:
-            rw_sig = SentimentDirection.BULLISH_USD
-        elif rw_score < -10:
-            rw_sig = SentimentDirection.BEARISH_USD
-        else:
-            rw_sig = SentimentDirection.NEUTRAL
-
-        real_world_obj = RealWorldConfluence(
+        rw_obj = RealWorldConfluence(
             name=rw_cfg["name"],
-            data_period=rw_cfg.get("data_period", "Nov 2026"),
-            current_value=rw_curr,
-            previous_value=rw_prev,
-            change_pct=round(rw_pct, 2),
+            data_period=rw_cfg.get("data_period", "Bulanan"),
+            release_date=rw_cfg.get("release_date", "Update Berkala"),
+            current_value=rw_cfg["default_current"],
+            previous_value=rw_cfg["default_previous"],
+            change_pct=0.0,
             unit=rw_cfg["unit"],
-            weight=rw_weight,
-            signal=rw_sig,
+            weight=0.0,
+            signal=SentimentDirection.NEUTRAL,
             headline=rw_cfg["headline"],
-            explanation=rw_cfg["explanation"]
+            explanation=rw_cfg["explanation"],
         )
 
-        # 3. Composite Calculation:
-        # Default (include_real_world=False): 100% Pure Official Calendar Data
-        # Optional (include_real_world=True): 85% Official + 15% Real-World
-        if include_real_world:
-            composite_score = (official_score * total_official_weight) + (rw_score * rw_weight)
-        else:
-            composite_score = official_score
-        composite_score = max(-100.0, min(100.0, composite_score))
+        composite_score = max(-100.0, min(100.0, official_score))
 
-        # 4. Probability Mapping (Sigmoid calibration)
-        # 0 score = 50% beat / 50% miss (with neutral band)
-        prob_beat_raw = 1.0 / (1.0 + math.exp(-composite_score / 25.0))
-        prob_beat = int(round(prob_beat_raw * 85.0 + 7.5))  # Keep between ~10% and ~90%
-        prob_miss = int(round((1.0 - prob_beat_raw) * 85.0 + 7.5))
-        prob_neutral = max(5, 100 - (prob_beat + prob_miss))
+        # Probability distribution via calibrated sigmoid
+        prob_beat_raw = 1.0 / (1.0 + math.exp(-composite_score / 28.0))
+        prob_beat = int(round(prob_beat_raw * 82.0 + 9.0))
+        prob_miss = int(round((1.0 - prob_beat_raw) * 82.0 + 9.0))
+        prob_neutral = max(6, 100 - (prob_beat + prob_miss))
 
-        # Recalibrate to sum 100
         total_p = prob_beat + prob_miss + prob_neutral
         prob_beat = int(round((prob_beat / total_p) * 100))
         prob_miss = int(round((prob_miss / total_p) * 100))
         prob_neutral = 100 - (prob_beat + prob_miss)
 
-        # 5. Point Estimate & Range
+        # Point Estimate & Reasonable Range
         std_dev = config.get("historical_std_dev", 1.0)
         point_delta = (composite_score / 100.0) * (std_dev * 0.75)
         model_pred_val = consensus_val + point_delta
@@ -211,35 +341,60 @@ class PredictionCalculator:
         model_low = model_pred_val - range_spread
         model_high = model_pred_val + range_spread
 
-        # 6. Direction & Bias
-        if composite_score >= 20.0:
+        if composite_score >= 15.0:
             dominant_bias = SentimentDirection.BULLISH_USD
-            bias_strength = "Sangat Kuat" if composite_score >= 45.0 else "Moderat"
-        elif composite_score <= -20.0:
+            bias_strength = "Kuat" if composite_score >= 40.0 else "Moderat"
+        elif composite_score <= -15.0:
             dominant_bias = SentimentDirection.BEARISH_USD
-            bias_strength = "Sangat Kuat" if composite_score <= -45.0 else "Moderat"
+            bias_strength = "Kuat" if composite_score <= -40.0 else "Moderat"
         else:
             dominant_bias = SentimentDirection.NEUTRAL
-            bias_strength = "Netral / Mixed"
+            bias_strength = "Berimbang"
 
-        # 7. Qualitative Executive Summary & Playbook in Indonesian
+        xau_bias = _to_xau_bias(dominant_bias)
+
+        target_actual_raw = target_info.get("actual_raw") if target_info else None
+        target_actual_num = target_info.get("actual_numeric") if target_info else None
+        target_status = target_info.get("status") if target_info else "PENDING"
+        consensus_raw = target_info.get("consensus_raw") if target_info else None
+        if consensus_raw is None and not is_estimated_schedule:
+            consensus_raw = _fmt_num(consensus_val, config["unit"])
+        previous_raw = target_info.get("previous_raw") if target_info else None
+        last_rel_actual = target_info.get("last_released_actual_raw") if target_info else None
+        last_rel_fc = target_info.get("last_released_forecast_raw") if target_info else None
+        last_rel_status = target_info.get("last_released_status") if target_info else None
+
         summary, playbook = cls._generate_insights(
             category_str,
             dominant_bias,
+            xau_bias,
             bias_strength,
-            composite_score,
             prob_beat,
+            prob_miss,
             consensus_val,
             model_pred_val,
             config["unit"],
             processed_precursors,
-            real_world_obj
+            is_target_released,
+            target_actual_raw,
+            target_status,
         )
 
-        # Compute dynamic target_period from scheduled_datetime
+        # Target period label
         bulan_id = [
-            "", "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-            "Juli", "Agustus", "September", "Oktober", "November", "Desember"
+            "",
+            "Januari",
+            "Februari",
+            "Maret",
+            "April",
+            "Mei",
+            "Juni",
+            "Juli",
+            "Agustus",
+            "September",
+            "Oktober",
+            "November",
+            "Desember",
         ]
         try:
             year = int(scheduled_datetime[:4])
@@ -250,90 +405,139 @@ class PredictionCalculator:
                     month = 12
                     year -= 1
             period_label = {
-                "NFP": f"Data Ketenagakerjaan Bulan {bulan_id[month]} {year}",
-                "CPI": f"Data Inflasi Konsumen Bulan {bulan_id[month]} {year}",
-                "PPI": f"Data Inflasi Produsen Bulan {bulan_id[month]} {year}",
-                "FOMC": f"Keputusan Suku Bunga Bulan {bulan_id[month]} {year}",
-            }.get(category_str, f"Periode {bulan_id[month]} {year}")
+                "NFP": f"Ketenagakerjaan {bulan_id[month]} {year}",
+                "CPI": f"Inflasi Konsumen {bulan_id[month]} {year}",
+                "PPI": f"Inflasi Produsen {bulan_id[month]} {year}",
+                "FOMC": f"Rapat FOMC {bulan_id[month]} {year}",
+            }.get(category_str, f"{bulan_id[month]} {year}")
         except Exception:
             period_label = config.get("target_period", "Periode Berjalan")
 
+        decimals = 1 if category_str == "NFP" else 2
         return PredictionDetail(
             event_id=f"{category_str.lower()}_{scheduled_datetime[:10]}",
             event_title=config["title"],
             category=EventCategory(category_str),
             target_period=period_label,
             scheduled_datetime=scheduled_datetime,
-            consensus_raw=f"{consensus_val}{config['unit']}",
+            consensus_raw=consensus_raw,
+            previous_raw=previous_raw,
+            is_target_released=is_target_released,
+            is_estimated_schedule=is_estimated_schedule,
+            target_actual_raw=target_actual_raw,
+            target_actual_numeric=target_actual_num,
+            target_status=target_status,
+            last_released_actual_raw=last_rel_actual,
+            last_released_forecast_raw=last_rel_fc,
+            last_released_date=last_rel_date,
+            last_released_status=last_rel_status,
             consensus_numeric=consensus_val,
-            model_predicted_val=round(model_pred_val, 2 if category_str != "NFP" else 1),
-            model_range_low=round(model_low, 2 if category_str != "NFP" else 1),
-            model_range_high=round(model_high, 2 if category_str != "NFP" else 1),
+            model_predicted_val=round(model_pred_val, decimals),
+            model_range_low=round(model_low, decimals),
+            model_range_high=round(model_high, decimals),
             unit=config["unit"],
             prob_beat=prob_beat,
             prob_meet_or_neutral=prob_neutral,
             prob_miss=prob_miss,
             dominant_bias=dominant_bias,
+            xau_bias=xau_bias,
             bias_strength=bias_strength,
             official_precursors_score=round(official_score, 1),
-            real_world_modifier_score=round(rw_score, 1),
+            real_world_modifier_score=0.0,
             composite_score=round(composite_score, 1),
             precursors=processed_precursors,
-            real_world_factor=real_world_obj,
+            real_world_factor=rw_obj,
             executive_summary=summary,
-            trading_playbook=playbook
+            trading_playbook=playbook,
         )
 
     @staticmethod
     def _generate_insights(
         category: str,
         bias: SentimentDirection,
+        xau_bias: str,
         strength: str,
-        score: float,
         prob_beat: int,
+        prob_miss: int,
         consensus: float,
         predicted: float,
         unit: str,
         precursors: List[PrecursorItem],
-        rw: RealWorldConfluence
+        is_target_released: bool,
+        target_actual_raw: Optional[str],
+        target_status: Optional[str],
     ) -> tuple[str, Dict[str, str]]:
-        top_positive = [p.name for p in precursors if p.signal == SentimentDirection.BULLISH_USD]
-        top_negative = [p.name for p in precursors if p.signal == SentimentDirection.BEARISH_USD]
-        
-        pos_text = ", ".join(top_positive[:2]) if top_positive else "tidak ada faktor pendorong signifikan"
-        neg_text = ", ".join(top_negative[:2]) if top_negative else "minim hambatan"
+        bullish_xau_items = [p.name for p in precursors if p.xau_impact == "BULLISH_XAU"]
+        bearish_xau_items = [p.name for p in precursors if p.xau_impact == "BEARISH_XAU"]
 
-        bias_indonesian = "Bullish USD (Peluang Data Menguat)" if bias == SentimentDirection.BULLISH_USD else (
-            "Bearish USD (Peluang Data Melemah)" if bias == SentimentDirection.BEARISH_USD else "Netral / Konsolidasi"
-        )
+        bull_text = ", ".join(bullish_xau_items[:2]) if bullish_xau_items else "belum ada pendorong dovish dominan"
+        bear_text = ", ".join(bearish_xau_items[:2]) if bearish_xau_items else "belum ada tekanan hawkish dominan"
 
-        summary = (
-            f"Analisis Pre-Release menunjukkan probabilitas sebesar {prob_beat}% bahwa rilis {category} akan melampaui estimasi pasar "
-            f"({consensus}{unit}). Model memproyeksikan angka berada pada kisaran {predicted:.1f}{unit} dengan bias {bias_indonesian} ({strength}). "
-            f"Dorongan utama datang dari {pos_text}. Sementara itu, faktor riil lapangan ({rw.headline}) mencatat perubahan {rw.change_pct:+}%, "
-            f"yang memberikan konfirmasi 15% terhadap stabilitas proyeksi."
-        )
+        released_count = sum(1 for p in precursors if p.is_released)
 
-        if bias == SentimentDirection.BULLISH_USD:
+        if released_count == 0:
+            summary = (
+                f"Siklus baru {category} telah dimulai. Seluruh {len(precursors)} indikator pendukung untuk rilis bulan berikutnya "
+                f"masih menunggu jadwal rilis resmi, sehingga skor bias masih netral (0.0) hingga data awal mulai keluar."
+            )
+        elif is_target_released and target_actual_raw is not None:
+            summary = (
+                f"Rilis {category} periode ini telah keluar dengan angka aktual {target_actual_raw} "
+                f"(status: {target_status} vs konsensus {_fmt_num(consensus, unit)}). "
+                f"Model indikator pendukung sebelumnya membaca probabilitas Beat {prob_beat}% / Miss {prob_miss}% "
+                f"dengan dorongan utama dari {bull_text if xau_bias == 'BULLISH_XAU' else bear_text}."
+            )
+        elif xau_bias == "BULLISH_XAU":
+            summary = (
+                f"Agregasi indikator pendukung {category} mengindikasikan peluang {prob_miss}% data dirilis di bawah ekspektasi pasar "
+                f"({_fmt_num(consensus, unit)}), dengan estimasi model sekitar {_fmt_num(predicted, unit)}. "
+                f"Pelemahan indikator seperti {bull_text} berpotensi melemahkan USD dan memberi bias Bullish ({strength}) pada XAU/USD."
+            )
+        elif xau_bias == "BEARISH_XAU":
+            summary = (
+                f"Agregasi indikator pendukung {category} menunjukkan peluang {prob_beat}% data melampaui konsensus "
+                f"({_fmt_num(consensus, unit)}), dengan estimasi model sekitar {_fmt_num(predicted, unit)}. "
+                f"Kekuatan dari {bear_text} berpotensi menopang USD dan memberi tekanan Bearish ({strength}) pada XAU/USD."
+            )
+        else:
+            summary = (
+                f"Sinyal indikator pendukung {category} masih berimbang antara faktor pendorong dan penahan "
+                f"(probabilitas Beat {prob_beat}% vs Miss {prob_miss}% terhadap konsensus {_fmt_num(consensus, unit)}). "
+                "Pasar menunggu rilis resmi untuk konfirmasi arah XAU/USD berikutnya."
+            )
+
+        if xau_bias == "BULLISH_XAU":
             playbook = {
-                "EURUSD": "Cenderung tertekan ke bawah. Cari area Resistance kuat untuk Sell-on-Rally menjelang rilis.",
-                "USDJPY": "Didukung kenaikan imbal hasil obligasi AS. Potensi uji level Resistance terdekat.",
-                "XAUUSD (Gold)": "Emas rentan koreksi jika USD menguat tajam. Waspadai false breakout di level Support.",
-                "Rekomendasi": "Pertimbangkan menunggu volatilitas 5 menit pertama pasca rilis sebelum eksekusi lanjutan."
+                "XAUUSD (Gold)": (
+                    f"Bias utama XAU/USD mengarah Bullish ({strength}). Jika rilis {category} mengonfirmasi pelemahan di bawah "
+                    f"{_fmt_num(consensus, unit)}, pelemahan yield US10Y dan DXY berpotensi mendorong emas menembus area resistance terdekat."
+                ),
+                "Skenario Berlawanan": (
+                    f"Waspadai pembalikan arah (spike turun) apabila {category} justru melampaui konsensus {_fmt_num(consensus, unit)}, "
+                    "yang dapat memicu penguatan cepat USD."
+                ),
+                "Rekomendasi": "Tunggu konfirmasi penutupan candle M5/M15 setelah rilis agar terhindar dari spread melebar dan whipsaw awal.",
             }
-        elif bias == SentimentDirection.BEARISH_USD:
+        elif xau_bias == "BEARISH_XAU":
             playbook = {
-                "EURUSD": "Peluang rebound ke atas. Menembus batas Resistance terdekat jika data resmi rilis di bawah estimasi.",
-                "USDJPY": "Tekanan jual pada pasangan mata uang ini cukup tinggi. Potensi Sell momentum.",
-                "XAUUSD (Gold)": "Sangat bullish untuk Emas (Gold) seiring melemahnya DXY dan turunnya yield US 10Y.",
-                "Rekomendasi": "Pasang trailing stop ketat jika memegang posisi long USD."
+                "XAUUSD (Gold)": (
+                    f"Bias utama XAU/USD cenderung tertekan Bearish ({strength}). Jika rilis {category} melampaui "
+                    f"{_fmt_num(consensus, unit)}, ekspektasi suku bunga tinggi lebih lama akan menguatkan USD dan menekan harga emas ke area support."
+                ),
+                "Skenario Berlawanan": (
+                    f"Jika data {category} ternyata dirilis jauh di bawah {_fmt_num(consensus, unit)}, pelemahan USD yang cepat berpotensi memicu reli rebound XAU/USD."
+                ),
+                "Rekomendasi": "Hindari entry agresif tepat sebelum rilis; perhatikan reaksi DXY dan imbal hasil US 10Y pada 5–10 menit pertama.",
             }
         else:
             playbook = {
-                "EURUSD": "Pergerakan sideways/konsolidasi. Data berisiko menghasilkan 'whipsaw' dua arah.",
-                "USDJPY": "Rentang terbatas. Tunggu rilis deviasi aktual terhadap konsensus.",
-                "XAUUSD (Gold)": "Emas bergerak reaktif dalam range teknikal saat ini.",
-                "Rekomendasi": "Hindari entry sebelum news. Tunggu kepastian angka resmi."
+                "XAUUSD (Gold)": (
+                    "Sinyal fundamental pendukung terbagi dua arah sehingga XAU/USD rentan bergerak dua arah (whipsaw) saat rilis."
+                ),
+                "Skenario Berlawanan": (
+                    f"Fokus pada deviasi aktual terhadap konsensus {_fmt_num(consensus, unit)}: angka di atas konsensus menekan emas, di bawah konsensus mendorong emas."
+                ),
+                "Rekomendasi": "Utamakan menunggu angka aktual dirilis sebelum mengambil posisi arah tren.",
             }
 
         return summary, playbook

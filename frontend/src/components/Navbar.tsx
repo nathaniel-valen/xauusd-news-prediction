@@ -1,22 +1,18 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Activity, Flame, Clock, Radio, BarChart3, Sliders, CalendarDays } from "lucide-react";
-import { RealWorldPulseResponse } from "@/types";
+import React, { useEffect, useState } from "react";
+import { BarChart3, CalendarDays, Clock } from "lucide-react";
 
 interface NavbarProps {
-  activeTab: "dashboard" | "deepdive" | "simulator" | "calendar";
-  setActiveTab: (tab: "dashboard" | "deepdive" | "simulator" | "calendar") => void;
-  pulseData: RealWorldPulseResponse | null;
+  activeTab: "calendar" | "predictions";
+  setActiveTab: (tab: "calendar" | "predictions") => void;
 }
 
-export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, pulseData }) => {
-  const [mounted, setMounted] = useState<boolean>(false);
-  const [wibTime, setWibTime] = useState<string>("");
-  const [nyTime, setNyTime] = useState<string>("");
+export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab }) => {
+  const [wibTime, setWibTime] = useState("");
+  const [nyTime, setNyTime] = useState("");
 
   useEffect(() => {
-    setMounted(true);
     const updateTime = () => {
       const now = new Date();
       setWibTime(
@@ -24,135 +20,122 @@ export const Navbar: React.FC<NavbarProps> = ({ activeTab, setActiveTab, pulseDa
           timeZone: "Asia/Jakarta",
           hour: "2-digit",
           minute: "2-digit",
-          second: "2-digit",
           hour12: false,
-        }).format(now)
+        })
+          .format(now)
+          .replace(".", ":")
       );
       setNyTime(
         new Intl.DateTimeFormat("en-US", {
           timeZone: "America/New_York",
           hour: "2-digit",
           minute: "2-digit",
-          second: "2-digit",
           hour12: false,
         }).format(now)
       );
     };
 
-    updateTime();
-    const interval = setInterval(updateTime, 1000);
-    return () => clearInterval(interval);
+    const initialTimer = setTimeout(updateTime, 0);
+    const interval = setInterval(updateTime, 15000);
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+    };
   }, []);
 
   return (
-    <header className="sticky top-0 z-50 border-b border-slate-800/80 bg-slate-950/80 backdrop-blur-md">
-      {/* Real-World Street Ticker Strip */}
-      <div className="border-b border-slate-900 bg-slate-900/50 px-4 py-1.5 text-xs text-slate-400">
-        <div className="mx-auto flex max-w-7xl items-center justify-between">
-          <div className="flex items-center space-x-2">
-            <span className="flex h-2 w-2 items-center justify-center">
-              <span className="h-1.5 w-1.5 animate-ping rounded-full bg-emerald-400"></span>
-            </span>
-            <span className="font-medium text-emerald-400">REAL-WORLD PULSE (15%):</span>
-            <span className="text-slate-300">
-              Bensin SPBU AS:{" "}
-              <strong className="text-white">
-                ${pulseData?.gas_pump_price?.current ?? 3.08}/gal
-              </strong>{" "}
-              ({pulseData?.gas_pump_price?.change_pct ?? -1.91}%)
-            </span>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-300">
-              Labor Difficulty:{" "}
-              <strong className="text-white">
-                {pulseData?.consumer_labor_sentiment?.current ?? 17.2}%
-              </strong>{" "}
-              (Solid)
-            </span>
-            <span className="text-slate-600">•</span>
-            <span className="text-slate-300">
-              Ekspektasi Inflasi UMich:{" "}
-              <strong className="text-white">
-                {pulseData?.inflation_expectation?.current ?? 3.0}%
-              </strong>
-            </span>
+    <header className="sticky top-0 z-50 border-b border-slate-800/90 bg-[#090C12]/90 backdrop-blur-md">
+      <div className="mx-auto max-w-7xl px-4 sm:px-6">
+        <div className="flex h-16 items-center justify-between gap-3">
+          {/* Brand */}
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 font-mono text-xs font-bold tracking-tight text-amber-400">
+              XAU
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <span className="text-sm sm:text-base font-bold tracking-tight text-white truncate">
+                  Macro &amp; Gold Desk
+                </span>
+                <span className="hidden sm:inline-flex rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-slate-300">
+                  USD ONLY
+                </span>
+              </div>
+              <p className="text-[11px] text-slate-400 truncate">
+                Kalender Ekonomi AS &amp; Analisis Pre-Release XAU/USD
+              </p>
+            </div>
           </div>
 
-          <div className="flex items-center space-x-4 font-mono text-[11px]">
-            <span className="flex items-center space-x-1 text-slate-400">
-              <Clock className="h-3 w-3 text-cyan-400" />
-              <span>WIB:</span>
-              <strong className="text-slate-200" suppressHydrationWarning>
-                {mounted && wibTime ? wibTime : "--:--:--"}
-              </strong>
-            </span>
-            <span className="flex items-center space-x-1 text-slate-400">
-              <span>NY (EST):</span>
-              <strong className="text-slate-200" suppressHydrationWarning>
-                {mounted && nyTime ? nyTime : "--:--:--"}
-              </strong>
-            </span>
-          </div>
-        </div>
-      </div>
+          {/* Desktop Navigation */}
+          <nav className="hidden md:flex items-center rounded-xl border border-slate-800 bg-[#0F141E] p-1">
+            <button
+              onClick={() => setActiveTab("calendar")}
+              className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === "calendar"
+                  ? "bg-slate-800 text-white shadow-sm"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <CalendarDays className="h-3.5 w-3.5 text-slate-300" />
+              <span>Kalender USD</span>
+            </button>
 
-      {/* Main Nav */}
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3">
-        <div className="flex items-center space-x-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 shadow-lg shadow-cyan-500/20">
-            <Radio className="h-5 w-5 text-white" />
-          </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <span className="text-base font-bold tracking-tight text-white">
-                FOREX<span className="text-cyan-400">NOWCAST</span>
-              </span>
-              <span className="rounded bg-cyan-950 px-1.5 py-0.5 text-[10px] font-semibold text-cyan-400 border border-cyan-800">
-                PRO INTEL
+            <button
+              onClick={() => setActiveTab("predictions")}
+              className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === "predictions"
+                  ? "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <BarChart3 className="h-3.5 w-3.5" />
+              <span>Prediksi Pre-Release (NFP · CPI · PPI · FOMC)</span>
+            </button>
+          </nav>
+
+          {/* Clocks */}
+          <div className="flex items-center gap-2.5 font-mono text-[11px] tabular-nums shrink-0">
+            <div className="flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0F141E] px-2.5 py-1.5 text-slate-300">
+              <Clock className="h-3 w-3 text-amber-400 hidden sm:block" />
+              <span className="text-slate-500">WIB</span>
+              <span className="font-semibold text-white" suppressHydrationWarning>
+                {wibTime || "--:--"}
               </span>
             </div>
-            <p className="text-[11px] text-slate-400">
-              Pre-Release Predictive Intelligence (85% Leading + 15% Real-World)
-            </p>
+            <div className="hidden sm:flex items-center gap-1.5 rounded-lg border border-slate-800 bg-[#0F141E] px-2.5 py-1.5 text-slate-300">
+              <span className="text-slate-500">NY</span>
+              <span className="font-semibold text-slate-200" suppressHydrationWarning>
+                {nyTime || "--:--"}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Navigation Tabs */}
-        <nav className="flex items-center rounded-xl border border-slate-800 bg-slate-900/80 p-1">
+        {/* Mobile Segmented Navigation */}
+        <nav className="grid grid-cols-2 gap-1.5 pb-3 md:hidden">
           <button
             onClick={() => setActiveTab("calendar")}
-            className={`flex items-center space-x-2 rounded-lg px-4 py-2 text-xs font-bold transition-all ${
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 px-3 text-xs font-semibold transition-colors border cursor-pointer ${
               activeTab === "calendar"
-                ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm shadow-cyan-500/10"
-                : "text-slate-400 hover:text-slate-200"
+                ? "bg-slate-800 border-slate-700 text-white"
+                : "bg-[#0F141E] border-slate-800/80 text-slate-400"
             }`}
           >
-            <CalendarDays className="h-4 w-4" />
-            <span>Kalender News (Tanggal & Aktual)</span>
+            <CalendarDays className="h-3.5 w-3.5" />
+            <span>Kalender USD</span>
           </button>
 
           <button
-            onClick={() => setActiveTab("deepdive")}
-            className={`flex items-center space-x-2 rounded-lg px-4 py-2 text-xs font-bold transition-all ${
-              activeTab === "deepdive"
-                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm shadow-amber-500/10"
-                : "text-slate-400 hover:text-slate-200"
+            onClick={() => setActiveTab("predictions")}
+            className={`flex items-center justify-center gap-1.5 rounded-lg py-2.5 px-3 text-xs font-semibold transition-colors border cursor-pointer ${
+              activeTab === "predictions"
+                ? "bg-amber-500/15 border-amber-500/35 text-amber-300"
+                : "bg-[#0F141E] border-slate-800/80 text-slate-400"
             }`}
           >
-            <BarChart3 className="h-4 w-4" />
-            <span>Prediksi XAUUSD (4 News)</span>
-          </button>
-
-          <button
-            onClick={() => setActiveTab("simulator")}
-            className={`flex items-center space-x-2 rounded-lg px-4 py-2 text-xs font-bold transition-all ${
-              activeTab === "simulator"
-                ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 shadow-sm shadow-cyan-500/10"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            <Sliders className="h-4 w-4" />
-            <span>What-If Sandbox</span>
+            <BarChart3 className="h-3.5 w-3.5" />
+            <span>Prediksi XAU/USD</span>
           </button>
         </nav>
       </div>

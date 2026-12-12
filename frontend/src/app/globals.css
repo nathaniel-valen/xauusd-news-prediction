@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: "Inter", "Segoe UI", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
 @layer base {
   :root {
     color-scheme: dark;
@@ -7,13 +12,13 @@
 
   html,
   body {
-    background-color: #030712;
-    color: #f8fafc;
+    background-color: #090c12;
+    color: #f1f5f9;
     min-height: 100vh;
+    overflow-x: hidden;
   }
 }
 
-/* Custom smooth animations & scrollbars */
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -26,24 +31,49 @@
 }
 
 .animate-fadeIn {
-  animation: fadeIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-/* Custom scrollbar */
+/* Visible, high-contrast scrollbars for calendar date strip and events list */
+.calendar-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #475569 #0b0f17;
+}
+
+.calendar-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.calendar-scrollbar::-webkit-scrollbar-track {
+  background: #0b0f17;
+  border-radius: 9999px;
+}
+
+.calendar-scrollbar::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 9999px;
+  border: 2px solid #0b0f17;
+}
+
+.calendar-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #f59e0b;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #030712;
+  background: #090c12;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1f2937;
+  background: #334155;
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #374151;
+  background: #475569;
 }

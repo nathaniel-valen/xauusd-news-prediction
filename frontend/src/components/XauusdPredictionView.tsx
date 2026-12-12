@@ -1,38 +1,23 @@
 "use client";
 
 import React, { useMemo } from "react";
+import { EventCategory, PredictionDetail } from "@/types";
 import {
-  PredictionDetail,
-  RealWorldPulseResponse,
-  MacroCalendarEvent,
-  EventCategory,
-} from "@/types";
-import {
+  ArrowLeft,
   Calendar,
-  TrendingUp,
-  TrendingDown,
-  Minus,
-  Flame,
-  Fuel,
-  Users,
-  Sparkles,
-  ArrowUpRight,
-  ArrowDownRight,
-  ShieldAlert,
-  Clock,
-  Target,
   CheckCircle2,
-  Coins,
+  Clock,
+  Info,
+  Minus,
+  ShieldAlert,
+  TrendingDown,
+  TrendingUp,
 } from "lucide-react";
 
 interface XauusdPredictionViewProps {
   predictions: PredictionDetail[];
   selectedCategory: EventCategory;
   onSelectCategory: (cat: EventCategory) => void;
-  macroEvents: MacroCalendarEvent[];
-  pulse: RealWorldPulseResponse | null;
-  includeRealWorld: boolean;
-  onToggleRealWorld: (val: boolean) => void;
   onBackToCalendar: () => void;
 }
 
@@ -43,870 +28,703 @@ const formatScheduleWIB = (isoStr?: string, fallback: string = "-") => {
     if (isNaN(d.getTime())) return fallback;
     const datePart = d.toLocaleDateString("id-ID", {
       timeZone: "Asia/Jakarta",
-      weekday: "long",
+      weekday: "short",
       day: "numeric",
       month: "short",
       year: "numeric",
     });
-    const timePart = d.toLocaleTimeString("id-ID", {
-      timeZone: "Asia/Jakarta",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).replace(".", ":");
-    return `${datePart} • ${timePart} WIB`;
+    const timePart = d
+      .toLocaleTimeString("id-ID", {
+        timeZone: "Asia/Jakarta",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })
+      .replace(".", ":");
+    return `${datePart} · ${timePart} WIB`;
   } catch {
     return fallback;
   }
 };
 
-const TARGET_NEWS_META: Record<
+const TARGET_META: Record<
   "NFP" | "CPI" | "PPI" | "FOMC",
-  { label: string; schedule: string; period: string }
+  { label: string; focus: string }
 > = {
-  NFP: {
-    label: "Non-Farm Payrolls (NFP)",
-    schedule: "Jadwal NFP Terdekat",
-    period: "Data Tenaga Kerja",
-  },
-  CPI: {
-    label: "Consumer Price Index (CPI)",
-    schedule: "Jadwal CPI Terdekat",
-    period: "Data Inflasi Konsumen",
-  },
-  PPI: {
-    label: "Producer Price Index (PPI)",
-    schedule: "Jadwal PPI Terdekat",
-    period: "Data Inflasi Produsen",
-  },
-  FOMC: {
-    label: "Fed Interest Rate (FOMC)",
-    schedule: "Jadwal FOMC Terdekat",
-    period: "Keputusan Suku Bunga",
-  },
+  NFP: { label: "Non-Farm Payrolls", focus: "Tenaga Kerja" },
+  CPI: { label: "Consumer Price Index", focus: "Inflasi Konsumen" },
+  PPI: { label: "Producer Price Index", focus: "Inflasi Produsen" },
+  FOMC: { label: "FOMC Rate Decision", focus: "Suku Bunga The Fed" },
 };
+
+function fmtVal(val: number | null, unit: string): string {
+  if (val === null || val === undefined) return "—";
+  return unit === "%" ? `${val}%` : unit ? `${val} ${unit}` : `${val}`;
+}
 
 export const XauusdPredictionView: React.FC<XauusdPredictionViewProps> = ({
   predictions,
   selectedCategory,
   onSelectCategory,
-  macroEvents,
-  pulse,
-  includeRealWorld,
-  onToggleRealWorld,
   onBackToCalendar,
 }) => {
   const currentDetail =
     predictions.find((p) => p.category === selectedCategory) || predictions[0];
 
-  // Translate USD bias -> XAUUSD bias (inverse correlation)
-  // Bullish USD (data AS kuat/beat) => Bearish XAUUSD (Emas turun)
-  // Bearish USD (data AS lemah/miss) => Bullish XAUUSD (Emas naik)
   const xauBias = useMemo(() => {
     if (!currentDetail) return "NEUTRAL";
+    if (currentDetail.xau_bias) return currentDetail.xau_bias;
     if (currentDetail.dominant_bias === "BULLISH_USD") return "BEARISH_XAU";
     if (currentDetail.dominant_bias === "BEARISH_USD") return "BULLISH_XAU";
     return "NEUTRAL";
   }, [currentDetail]);
 
-  // Filter historical/released macro calendar events relevant to selected category
-  const relatedReleasedEvents = useMemo(() => {
-    return macroEvents
-      .filter((ev) => {
-        if (ev.status === "PENDING" || !ev.actual) return false;
-        const cat = ev.category.toUpperCase();
-        const title = ev.title.toLowerCase();
-
-        if (selectedCategory === "NFP") {
-          return (
-            cat.includes("NFP") ||
-            title.includes("payroll") ||
-            title.includes("jobless") ||
-            title.includes("adp") ||
-            title.includes("employment")
-          );
-        }
-        if (selectedCategory === "CPI" || selectedCategory === "PPI") {
-          return (
-            cat.includes("INFLASI") ||
-            title.includes("cpi") ||
-            title.includes("ppi") ||
-            title.includes("pce") ||
-            title.includes("retail")
-          );
-        }
-        if (selectedCategory === "FOMC") {
-          return (
-            cat.includes("FOMC") ||
-            cat.includes("INFLASI") ||
-            cat.includes("NFP") ||
-            title.includes("gdp") ||
-            title.includes("pce")
-          );
-        }
-        return false;
-      })
-      .sort((a, b) => b.date.localeCompare(a.date)); // Newest released first
-  }, [macroEvents, selectedCategory]);
-
   if (!currentDetail) return null;
 
   const isXauBearish = xauBias === "BEARISH_XAU";
   const isXauBullish = xauBias === "BULLISH_XAU";
-  const probXauDown = currentDetail.prob_beat; // Beat USD => XAUUSD Down
-  const probXauUp = currentDetail.prob_miss; // Miss USD => XAUUSD Up
+  const probXauDown = currentDetail.prob_beat;
+  const probXauUp = currentDetail.prob_miss;
+  const scheduleWib = formatScheduleWIB(currentDetail.scheduled_datetime);
 
-  const baseMeta =
-    TARGET_NEWS_META[currentDetail.category as "NFP" | "CPI" | "PPI" | "FOMC"] ||
-    TARGET_NEWS_META.NFP;
-  const meta = {
-    ...baseMeta,
-    schedule: formatScheduleWIB(currentDetail.scheduled_datetime, baseMeta.schedule),
-  };
+  const releasedPrecursors = currentDetail.precursors.filter(
+    (item) => item.is_released !== false && item.actual_val !== null
+  );
+  const pendingPrecursors = currentDetail.precursors.filter(
+    (item) => item.is_released === false || item.actual_val === null
+  );
 
-  // Helper to convert USD signal to XAUUSD impact badge
-  const renderXauImpactBadge = (
-    usdSignal: "BULLISH_USD" | "BEARISH_USD" | "NEUTRAL" | "BEAT" | "MISS" | "IN_LINE" | "PENDING"
-  ) => {
-    if (usdSignal === "BULLISH_USD" || usdSignal === "BEAT") {
+  const renderXauBadge = (xauImpact?: string) => {
+    if (xauImpact === "BULLISH_XAU") {
       return (
-        <span className="inline-flex items-center space-x-1 rounded-lg bg-rose-950/90 border border-rose-700/80 px-2.5 py-1 font-mono text-[11px] font-bold text-rose-300">
-          <TrendingDown className="h-3.5 w-3.5 text-rose-400" />
-          <span>Tekan XAUUSD Turun</span>
+        <span className="inline-flex items-center gap-1 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-300">
+          <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+          <span>Bias Bullish XAU/USD</span>
         </span>
       );
     }
-    if (usdSignal === "BEARISH_USD" || usdSignal === "MISS") {
+    if (xauImpact === "BEARISH_XAU") {
       return (
-        <span className="inline-flex items-center space-x-1 rounded-lg bg-emerald-950/90 border border-emerald-700/80 px-2.5 py-1 font-mono text-[11px] font-bold text-emerald-300">
-          <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
-          <span>Dorong XAUUSD Naik</span>
+        <span className="inline-flex items-center gap-1 rounded-md border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-rose-300">
+          <TrendingDown className="h-3.5 w-3.5 text-rose-400" />
+          <span>Bias Bearish XAU/USD</span>
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center space-x-1 rounded-lg bg-slate-800 border border-slate-700 px-2.5 py-1 font-mono text-[11px] font-bold text-slate-300">
+      <span className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/70 px-2.5 py-1 font-mono text-[11px] font-medium text-slate-300">
         <Minus className="h-3.5 w-3.5 text-slate-400" />
-        <span>Netral di XAUUSD</span>
+        <span>Netral XAU/USD</span>
       </span>
     );
   };
 
   return (
     <div className="space-y-6 animate-fadeIn">
-      {/* Top Bar: Back + Mode Switcher */}
+      {/* Top Action Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           onClick={onBackToCalendar}
-          className="text-xs font-mono text-cyan-400 hover:text-cyan-300 flex items-center space-x-1.5 cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white transition-colors cursor-pointer"
         >
-          <span>← Kembali ke Kalender Tanggal Berita</span>
+          <ArrowLeft className="h-3.5 w-3.5" />
+          <span>Kembali ke Kalender USD</span>
         </button>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Pure 100% Data vs With Real World Mode Switcher */}
-          <div className="flex items-center rounded-xl border border-slate-800 bg-slate-900 p-1 font-mono text-[11px]">
-            <button
-              onClick={() => onToggleRealWorld(false)}
-              className={`rounded-lg px-3 py-1.5 font-bold transition-all cursor-pointer ${
-                !includeRealWorld
-                  ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              📊 100% Data Resmi (Murni)
-            </button>
-            <button
-              onClick={() => onToggleRealWorld(true)}
-              className={`rounded-lg px-3 py-1.5 font-bold transition-all cursor-pointer ${
-                includeRealWorld
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              🌍 +15% Kondisi Riil US
-            </button>
-          </div>
-
-          <div className="flex items-center space-x-2 rounded-lg bg-amber-950/60 border border-amber-700/60 px-3 py-1.5 text-xs font-mono text-amber-300">
-            <Coins className="h-3.5 w-3.5 text-amber-400" />
-            <span>Acuan: <strong className="text-white">XAUUSD</strong></span>
-          </div>
+        <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
+          <span>Model: 100% Indikator Ekonomi Resmi AS</span>
+          <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-bold text-amber-300">
+            Acuan: XAU/USD
+          </span>
         </div>
       </div>
 
-      {/* ========================================================= */}
-      {/* 1. PILIH TARGET NEWS (4 NEWS UTAMA)                      */}
-      {/* ========================================================= */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {/* Balanced 4-Pillar Event Selector */}
+      <section className="grid grid-cols-2 gap-2.5 lg:grid-cols-4">
         {(["NFP", "CPI", "PPI", "FOMC"] as const).map((cat) => {
           const pred = predictions.find((p) => p.category === cat);
           const isSelected = selectedCategory === cat;
-          const itemMeta = TARGET_NEWS_META[cat];
-          const itemSchedule = formatScheduleWIB(pred?.scheduled_datetime, itemMeta.schedule);
-          const itemXauBear = pred?.dominant_bias === "BULLISH_USD";
-          const itemXauBull = pred?.dominant_bias === "BEARISH_USD";
+          const meta = TARGET_META[cat];
+          const itemBias =
+            pred?.xau_bias ||
+            (pred?.dominant_bias === "BULLISH_USD"
+              ? "BEARISH_XAU"
+              : pred?.dominant_bias === "BEARISH_USD"
+              ? "BULLISH_XAU"
+              : "NEUTRAL");
 
           return (
             <button
               key={cat}
               onClick={() => onSelectCategory(cat)}
-              className={`flex flex-col justify-between rounded-2xl border p-4 text-left transition-all cursor-pointer ${
+              className={`flex flex-col justify-between rounded-2xl border p-3.5 sm:p-4 text-left transition-all cursor-pointer ${
                 isSelected
-                  ? "border-amber-400 bg-gradient-to-br from-amber-950/50 via-slate-900 to-slate-950 shadow-lg shadow-amber-500/10 ring-1 ring-amber-400/50"
-                  : "border-slate-800 bg-slate-900/60 hover:border-slate-700 hover:bg-slate-900"
+                  ? "border-amber-500/60 bg-[#141B29] ring-1 ring-amber-500/30"
+                  : "border-slate-800/90 bg-[#0F141E] hover:border-slate-700"
               }`}
             >
-              <div className="flex items-center justify-between w-full">
+              <div className="flex items-center justify-between gap-2 w-full">
                 <span
-                  className={`rounded px-2 py-0.5 font-mono text-xs font-black ${
+                  className={`rounded-md px-2 py-0.5 font-mono text-xs font-bold ${
                     isSelected
                       ? "bg-amber-500 text-slate-950"
-                      : "bg-slate-800 text-slate-300"
+                      : "bg-slate-800 text-slate-200"
                   }`}
                 >
                   {cat}
                 </span>
-                {pred && (
+
+                {pred?.is_target_released ? (
+                  <span className="rounded border border-sky-500/30 bg-sky-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-sky-300">
+                    Rilis: {pred.target_actual_raw}
+                  </span>
+                ) : (
                   <span
-                    className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded ${
-                      itemXauBear
-                        ? "bg-rose-950 text-rose-300 border border-rose-800"
-                        : itemXauBull
-                        ? "bg-emerald-950 text-emerald-300 border border-emerald-800"
-                        : "bg-slate-800 text-slate-300"
+                    className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                      itemBias === "BULLISH_XAU"
+                        ? "border border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
+                        : itemBias === "BEARISH_XAU"
+                        ? "border border-rose-500/30 bg-rose-500/10 text-rose-300"
+                        : "border border-slate-700 bg-slate-800/70 text-slate-300"
                     }`}
                   >
-                    {itemXauBear
-                      ? "XAU BEARISH"
-                      : itemXauBull
-                      ? "XAU BULLISH"
-                      : "XAU NETRAL"}
+                    {itemBias === "BULLISH_XAU"
+                      ? "Bullish XAU"
+                      : itemBias === "BEARISH_XAU"
+                      ? "Bearish XAU"
+                      : "Netral"}
                   </span>
                 )}
               </div>
 
-              <div className="mt-2.5">
-                <div className="text-sm font-bold text-white line-clamp-1">
-                  {itemMeta.label}
-                </div>
-                <div className="mt-1 flex items-center space-x-1 text-[11px] font-mono text-slate-400">
+              <div className="mt-3">
+                <div className="text-sm font-bold text-white truncate">{meta.label}</div>
+                <div className="mt-0.5 text-[11px] text-slate-400">{meta.focus}</div>
+                <div className="mt-1.5 flex items-center gap-1 font-mono text-[10px] text-slate-400 truncate">
                   <Calendar className="h-3 w-3 text-amber-400 shrink-0" />
-                  <span className="truncate">{itemSchedule}</span>
+                  <span className="truncate">
+                    {formatScheduleWIB(pred?.scheduled_datetime)}
+                  </span>
                 </div>
               </div>
             </button>
           );
         })}
-      </div>
+      </section>
 
-      {/* ========================================================= */}
-      {/* 2. SPOTLIGHT HASIL PREDIKSI & BIAS XAUUSD                 */}
-      {/* ========================================================= */}
-      <div className="rounded-2xl border border-amber-700/50 bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 p-6 shadow-2xl">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-center">
-          {/* Left: Event Info + XAUUSD Bias Verdict (7 cols) */}
+      {/* Spotlight Overview & Probability Split */}
+      <section className="rounded-2xl border border-slate-800/90 bg-[#0F141E] p-4 sm:p-6 shadow-sm">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
+          {/* Left: Bias & Executive Summary */}
           <div className="lg:col-span-7 space-y-4">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded-md bg-amber-500/20 border border-amber-500/40 px-2.5 py-0.5 font-mono text-xs font-black text-amber-300 flex items-center space-x-1.5">
-                <Target className="h-3.5 w-3.5" />
-                <span>PREDIKSI XAUUSD • {currentDetail.category}</span>
+            <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+              <span className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 font-bold text-amber-300">
+                {currentDetail.category}
               </span>
-              <span className="rounded-md bg-slate-900 border border-slate-700 px-2.5 py-0.5 font-mono text-xs text-slate-300">
-                📅 {meta.schedule}
+              <span className="rounded-md border border-slate-800 bg-[#090C12] px-2.5 py-0.5 text-slate-300">
+                {currentDetail.is_estimated_schedule ? `Estimasi Jadwal: ${scheduleWib}` : scheduleWib}
               </span>
-              <span className="rounded-md bg-cyan-950/80 border border-cyan-800 px-2.5 py-0.5 font-mono text-xs text-cyan-300">
-                Mengukur: {currentDetail.target_period || meta.period}
-              </span>
+              {currentDetail.target_period && (
+                <span className="rounded-md border border-slate-800 bg-[#090C12] px-2.5 py-0.5 text-slate-400">
+                  {currentDetail.target_period}
+                </span>
+              )}
             </div>
 
             <div>
-              <h1 className="text-2xl font-black text-white sm:text-3xl">
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white">
                 {currentDetail.event_title}
               </h1>
-              <p className="mt-1 text-xs text-slate-400">
-                {includeRealWorld ? (
-                  <>
-                    Dihitung dari <strong className="text-cyan-300">85% Berita Prekursor Resmi</strong> + <strong className="text-amber-300">15% Kondisi Lapangan Warga US</strong>.
-                  </>
-                ) : (
-                  <>
-                    Mode <strong className="text-emerald-300">100% Data Resmi Kalender</strong> — Dihitung murni dari berita ekonomi aktual yang sudah rilis (kondisi riil warga US dipisah sebagai referensi).
-                  </>
-                )}
+              <p className="mt-1.5 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                {currentDetail.executive_summary}
               </p>
             </div>
 
-            {/* Big XAUUSD Direction Box */}
+            {/* Previous Cycle Release Reference (when rolled forward or for context) */}
+            {currentDetail.last_released_actual_raw && (
+              <div className="rounded-xl border border-slate-800 bg-[#090C12] p-3.5 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-xs font-medium text-slate-300">
+                  <CheckCircle2 className="h-4 w-4 text-sky-400 shrink-0" />
+                  <span>
+                    Rilis Siklus Terakhir ({currentDetail.last_released_date})
+                  </span>
+                </div>
+                <div className="flex items-center gap-3 font-mono text-xs tabular-nums">
+                  <span>
+                    Aktual:{" "}
+                    <strong className="text-white">{currentDetail.last_released_actual_raw}</strong>
+                  </span>
+                  {currentDetail.last_released_forecast_raw && (
+                    <span className="text-slate-400">
+                      Konsensus: {currentDetail.last_released_forecast_raw}
+                    </span>
+                  )}
+                  {currentDetail.last_released_status && (
+                    <span
+                      className={`rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                        currentDetail.last_released_status === "BEAT"
+                          ? "bg-emerald-500/15 text-emerald-300"
+                          : currentDetail.last_released_status === "MISS"
+                          ? "bg-rose-500/15 text-rose-300"
+                          : "bg-slate-800 text-slate-300"
+                      }`}
+                    >
+                      {currentDetail.last_released_status}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Directional Verdict Box */}
             <div
-              className={`rounded-2xl border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 ${
-                isXauBearish
-                  ? "border-rose-600/70 bg-rose-950/30"
-                  : isXauBullish
-                  ? "border-emerald-600/70 bg-emerald-950/30"
-                  : "border-slate-700 bg-slate-900/70"
+              className={`rounded-xl border p-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 ${
+                isXauBullish
+                  ? "border-emerald-500/35 bg-emerald-500/10"
+                  : isXauBearish
+                  ? "border-rose-500/35 bg-rose-500/10"
+                  : "border-slate-700/80 bg-[#090C12]"
               }`}
             >
-              <div className="flex items-center space-x-3.5">
+              <div className="flex items-center gap-3">
                 <div
-                  className={`flex h-12 w-12 items-center justify-center rounded-xl border ${
-                    isXauBearish
-                      ? "bg-rose-500/20 border-rose-500/50 text-rose-400"
-                      : isXauBullish
-                      ? "bg-emerald-500/20 border-emerald-500/50 text-emerald-400"
-                      : "bg-slate-800 border-slate-600 text-slate-300"
+                  className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border ${
+                    isXauBullish
+                      ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-400"
+                      : isXauBearish
+                      ? "border-rose-500/40 bg-rose-500/15 text-rose-400"
+                      : "border-slate-700 bg-slate-800 text-slate-300"
                   }`}
                 >
-                  {isXauBearish ? (
-                    <TrendingDown className="h-7 w-7" />
-                  ) : isXauBullish ? (
-                    <TrendingUp className="h-7 w-7" />
+                  {isXauBullish ? (
+                    <TrendingUp className="h-5 w-5" />
+                  ) : isXauBearish ? (
+                    <TrendingDown className="h-5 w-5" />
                   ) : (
-                    <Minus className="h-7 w-7" />
+                    <Minus className="h-5 w-5" />
                   )}
                 </div>
                 <div>
-                  <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                    ARAH BIAS XAUUSD (GOLD)
+                  <div className="font-mono text-[10px] uppercase tracking-wider text-slate-400">
+                    Bias Fundamental XAU/USD
                   </div>
                   <div
-                    className={`text-xl font-black tracking-tight sm:text-2xl ${
-                      isXauBearish
-                        ? "text-rose-400"
-                        : isXauBullish
-                        ? "text-emerald-400"
-                        : "text-amber-300"
+                    className={`text-base sm:text-lg font-bold ${
+                      isXauBullish
+                        ? "text-emerald-300"
+                        : isXauBearish
+                        ? "text-rose-300"
+                        : "text-white"
                     }`}
                   >
-                    {isXauBearish
-                      ? "BEARISH XAUUSD (Potensi Turun)"
-                      : isXauBullish
-                      ? "BULLISH XAUUSD (Potensi Naik)"
-                      : "NETRAL / KONSOLIDASI XAUUSD"}
-                  </div>
-                  <div className="text-xs text-slate-300 mt-0.5">
-                    {isXauBearish
-                      ? "Indikator AS cenderung menguat (Beat) → USD menguat → Menekan Emas turun."
-                      : isXauBullish
-                      ? "Indikator AS cenderung melemah (Miss) → USD melemah → Mendorong Emas naik."
-                      : "Sinyal indikator masih berimbang, tunggu angka aktual saat rilis."}
+                    {isXauBullish
+                      ? "Bullish XAU/USD (Cenderung Menguat)"
+                      : isXauBearish
+                      ? "Bearish XAU/USD (Cenderung Tertekan)"
+                      : "Netral / Berimbang"}
                   </div>
                 </div>
               </div>
 
-              <div className="shrink-0 text-left sm:text-right font-mono">
-                <span className="text-[10px] uppercase text-slate-400">Kekuatan Bias</span>
-                <div className="text-sm font-black text-white">{currentDetail.bias_strength}</div>
+              <div className="font-mono text-left sm:text-right">
+                <span className="text-[10px] uppercase text-slate-400 block">Keyakinan</span>
+                <span className="text-xs font-bold text-white">{currentDetail.bias_strength}</span>
               </div>
             </div>
           </div>
 
-          {/* Right: Probability & Forecast Numbers (5 cols) */}
-          <div className="lg:col-span-5 rounded-2xl border border-slate-800 bg-slate-950/80 p-5 space-y-4">
-            <div className="text-[11px] font-mono font-bold uppercase tracking-wider text-slate-400 text-center">
-              PROBABILITAS PERGERAKAN XAUUSD & ESTIMASI ANGKA
+          {/* Right: Quantitative Forecast & Probability */}
+          <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#090C12] p-4 sm:p-5 space-y-4">
+            <div className="flex items-center justify-between">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Distribusi Probabilitas
+              </span>
+              <span className="font-mono text-xs font-bold text-slate-200 tabular-nums">
+                Skor Agregat:{" "}
+                <span
+                  className={
+                    currentDetail.composite_score < 0
+                      ? "text-emerald-400"
+                      : currentDetail.composite_score > 0
+                      ? "text-rose-400"
+                      : "text-slate-200"
+                  }
+                >
+                  {currentDetail.composite_score > 0
+                    ? `+${currentDetail.composite_score}`
+                    : currentDetail.composite_score}
+                </span>
+              </span>
             </div>
 
-            {/* Probabilities Bar */}
+            {/* Probability Bar */}
             <div className="space-y-2">
-              <div className="flex justify-between text-xs font-mono font-bold">
-                <span className="text-rose-400">
-                  📉 Peluang XAUUSD Turun (Beat): {probXauDown}%
-                </span>
-                <span className="text-emerald-400">
-                  📈 Naik (Miss): {probXauUp}%
-                </span>
+              <div className="flex justify-between gap-2 font-mono text-[11px] font-semibold tabular-nums">
+                <span className="text-rose-400">Beat · XAU Turun {probXauDown}%</span>
+                <span className="text-emerald-400">Miss · XAU Naik {probXauUp}%</span>
               </div>
-              <div className="h-3.5 w-full overflow-hidden rounded-full bg-slate-800 flex">
+              <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
                 <div
                   className="bg-rose-500 transition-all duration-500"
                   style={{ width: `${probXauDown}%` }}
-                  title={`Peluang XAUUSD Turun: ${probXauDown}%`}
                 />
                 <div
                   className="bg-slate-600 transition-all duration-500"
                   style={{ width: `${currentDetail.prob_meet_or_neutral}%` }}
-                  title={`Netral: ${currentDetail.prob_meet_or_neutral}%`}
                 />
                 <div
                   className="bg-emerald-500 transition-all duration-500"
                   style={{ width: `${probXauUp}%` }}
-                  title={`Peluang XAUUSD Naik: ${probXauUp}%`}
                 />
               </div>
+              <div className="flex justify-between text-[10px] text-slate-500 font-mono tabular-nums">
+                <span>Beat Konsensus: {probXauDown}%</span>
+                <span>Netral: {currentDetail.prob_meet_or_neutral}%</span>
+                <span>Miss Konsensus: {probXauUp}%</span>
+              </div>
             </div>
 
-            {/* Numbers comparison: Forecast vs Model Prediction vs Range */}
-            <div className="grid grid-cols-3 gap-2 pt-2 text-center font-mono">
-              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
+            {/* Numeric Estimates */}
+            <div className="grid grid-cols-3 gap-2 pt-1 font-mono tabular-nums">
+              <div className="rounded-lg border border-slate-800 bg-[#0F141E] p-2.5 text-center">
                 <div className="text-[10px] text-slate-400">Konsensus</div>
-                <div className="mt-1 text-base font-bold text-cyan-300">
-                  {currentDetail.consensus_numeric}
-                  {currentDetail.unit}
+                <div className="mt-1 text-xs sm:text-sm font-bold text-white">
+                  {currentDetail.consensus_raw
+                    ? currentDetail.consensus_raw
+                    : currentDetail.is_estimated_schedule
+                    ? "Menunggu"
+                    : `${currentDetail.consensus_numeric}${currentDetail.unit}`}
                 </div>
               </div>
-              <div className="rounded-xl border border-amber-700/60 bg-amber-950/30 p-2.5">
-                <div className="text-[10px] text-amber-300 font-bold">Prediksi Model</div>
-                <div className="mt-1 text-base font-black text-white">
-                  {currentDetail.model_predicted_val}
-                  {currentDetail.unit}
+              <div className="rounded-lg border border-amber-500/35 bg-amber-500/10 p-2.5 text-center">
+                <div className="text-[10px] text-amber-300 font-semibold">Estimasi Model</div>
+                <div className="mt-1 text-sm font-bold text-white">
+                  {currentDetail.is_estimated_schedule && releasedPrecursors.length === 0
+                    ? "Menunggu"
+                    : `${currentDetail.model_predicted_val}${currentDetail.unit}`}
                 </div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-2.5">
-                <div className="text-[10px] text-slate-400">Rentang Wajar</div>
-                <div className="mt-1 text-xs font-bold text-slate-200">
-                  {currentDetail.model_range_low}–{currentDetail.model_range_high}
-                  {currentDetail.unit}
+              <div className="rounded-lg border border-slate-800 bg-[#0F141E] p-2.5 text-center">
+                <div className="text-[10px] text-slate-400">
+                  {currentDetail.is_estimated_schedule ? "Prev (Aktual Lalu)" : "Rentang"}
                 </div>
-              </div>
-            </div>
-
-            {/* Weight Split Summary */}
-            <div className="grid grid-cols-2 gap-2 border-t border-slate-800 pt-3 text-center font-mono text-xs">
-              <div className="rounded-lg bg-slate-900/60 p-2">
-                <span className="text-[10px] text-slate-400 block">Skor Prekursor (85%)</span>
-                <strong
-                  className={
-                    currentDetail.official_precursors_score > 0
-                      ? "text-rose-400"
-                      : "text-emerald-400"
-                  }
-                >
-                  {currentDetail.official_precursors_score > 0
-                    ? `+${currentDetail.official_precursors_score}`
-                    : currentDetail.official_precursors_score}{" "}
-                  (USD)
-                </strong>
-              </div>
-              <div className="rounded-lg bg-slate-900/60 p-2">
-                <span className="text-[10px] text-slate-400 block">Skor Warga US (15%)</span>
-                <strong
-                  className={
-                    currentDetail.real_world_modifier_score > 0
-                      ? "text-rose-400"
-                      : "text-emerald-400"
-                  }
-                >
-                  {currentDetail.real_world_modifier_score > 0
-                    ? `+${currentDetail.real_world_modifier_score}`
-                    : currentDetail.real_world_modifier_score}{" "}
-                  (USD)
-                </strong>
+                <div className="mt-1 text-xs font-semibold text-slate-200">
+                  {currentDetail.is_estimated_schedule && currentDetail.previous_raw
+                    ? currentDetail.previous_raw
+                    : `${currentDetail.model_range_low}–${currentDetail.model_range_high}${currentDetail.unit}`}
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* ========================================================= */}
-      {/* 3. NEWS-NEWS SEBELUMNYA YANG MEMPENGARUHI (PREKURSOR 85%) */}
-      {/* ========================================================= */}
-      {(() => {
-        const releasedPrecursors = currentDetail.precursors.filter(
-          (item) => item.is_released !== false && item.actual_val !== null
-        );
-        const pendingPrecursors = currentDetail.precursors.filter(
-          (item) => item.is_released === false || item.actual_val === null
-        );
-
-        return (
-          <div className="space-y-4">
-            {/* A. YANG SUDAH RILIS & MASUK HITUNGAN BOBOT */}
-            <div className="rounded-2xl border border-slate-800 bg-slate-900/60 shadow-xl overflow-hidden">
-              <div className="flex flex-col justify-between border-b border-slate-800 bg-slate-950/70 px-6 py-4 sm:flex-row sm:items-center gap-2">
-                <div>
-                  <div className="flex items-center space-x-2">
-                    <span className="rounded bg-emerald-950 border border-emerald-700 px-2 py-0.5 font-mono text-[11px] font-bold text-emerald-300">
-                      BOBOT 85% • DATA SUDAH RILIS
-                    </span>
-                    <h2 className="text-base font-black text-white">
-                      Hasil News Sebelumnya yang Mempengaruhi {currentDetail.category}
-                    </h2>
-                  </div>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Hanya berita yang <strong className="text-emerald-300">sudah resmi rilis dan memiliki nilai Aktual</strong> di kalender yang dimasukkan ke dalam perhitungan bias XAUUSD.
-                  </p>
-                </div>
-              </div>
-
-              {releasedPrecursors.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-400 font-mono">
-                  Belum ada prekursor resmi yang rilis untuk periode ini.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-800/60">
-                  {releasedPrecursors.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="p-4 sm:p-5 hover:bg-slate-800/30 transition-colors flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
-                    >
-                      <div className="flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded bg-cyan-950 border border-cyan-800 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-300">
-                            Bobot {Math.round(item.weight * 100)}%
-                          </span>
-                          <span className="rounded bg-slate-950 border border-slate-800 px-2 py-0.5 font-mono text-[10px] text-slate-300 flex items-center space-x-1">
-                            <Clock className="h-3 w-3 text-cyan-400" />
-                            <span>{item.release_date || "Jadwal Rilis"}</span>
-                          </span>
-                          <span className="rounded px-2 py-0.5 font-mono text-[10px] font-bold bg-emerald-950/90 border border-emerald-800 text-emerald-300">
-                            ✓ Sudah Rilis
-                          </span>
-                        </div>
-
-                        <h3 className="text-base font-bold text-white">{item.name}</h3>
-                        <p className="text-xs text-slate-400">{item.note}</p>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-3">
-                        <div className="rounded-xl border border-slate-700 bg-slate-950 px-3.5 py-2 min-w-[95px] text-center font-mono">
-                          <span className="text-[10px] uppercase text-slate-400 block">AKTUAL</span>
-                          <span className="text-sm font-black text-white">
-                            {item.actual_val} {item.unit}
-                          </span>
-                        </div>
-
-                        <div className="rounded-xl border border-slate-800 bg-slate-950/70 px-3.5 py-2 min-w-[85px] text-center font-mono">
-                          <span className="text-[10px] uppercase text-slate-400 block">FORECAST</span>
-                          <span className="text-sm font-bold text-cyan-300">
-                            {item.consensus_val} {item.unit}
-                          </span>
-                        </div>
-
-                        <div className="rounded-xl border border-slate-800 bg-slate-950/50 px-3.5 py-2 min-w-[85px] text-center font-mono">
-                          <span className="text-[10px] uppercase text-slate-500 block">PREVIOUS</span>
-                          <span className="text-sm font-semibold text-slate-300">
-                            {item.previous_val} {item.unit}
-                          </span>
-                        </div>
-
-                        <div className="rounded-xl border border-slate-800 bg-slate-950/50 px-3 py-2 min-w-[80px] text-center font-mono">
-                          <span className="text-[10px] uppercase text-slate-500 block">SURPRISE</span>
-                          <span
-                            className={`text-xs font-bold flex items-center justify-center ${
-                              item.surprise_pct > 0
-                                ? "text-emerald-400"
-                                : item.surprise_pct < 0
-                                ? "text-rose-400"
-                                : "text-slate-400"
-                            }`}
-                          >
-                            {item.surprise_pct > 0 ? (
-                              <ArrowUpRight className="h-3 w-3 mr-0.5" />
-                            ) : item.surprise_pct < 0 ? (
-                              <ArrowDownRight className="h-3 w-3 mr-0.5" />
-                            ) : null}
-                            {item.surprise_pct > 0 ? `+${item.surprise_pct}%` : `${item.surprise_pct}%`}
-                          </span>
-                        </div>
-
-                        <div className="min-w-[165px] flex justify-end">
-                          {renderXauImpactBadge(item.signal)}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
+      {/* Supporting Indicators + Logical/Fundamental Reasoning */}
+      <section className="rounded-2xl border border-slate-800/90 bg-[#0F141E] overflow-hidden shadow-sm">
+        <div className="border-b border-slate-800/80 bg-[#0B0F17] px-4 py-4 sm:px-6 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-white">
+                Indikator Pendukung &amp; Alasan Fundamental ({currentDetail.category})
+              </h2>
+              <p className="text-xs text-slate-400 mt-0.5">
+                Menampilkan indikator yang sudah masuk hitungan skor dan indikator yang masih menunggu rilis sebelum {currentDetail.category}.
+              </p>
             </div>
 
-            {/* B. JADWAL MENDATANG (BELUM RILIS - BELUM MASUK HITUNGAN) */}
-            {pendingPrecursors.length > 0 && (
-              <div className="rounded-2xl border border-slate-800/80 bg-slate-950/50 px-6 py-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center space-x-2 text-xs font-mono font-bold text-amber-300">
-                    <Clock className="h-4 w-4 text-amber-400" />
-                    <span>Jadwal Prekursor Mendatang (Belum Rilis — Belum Dimasukkan ke Hitungan Skor)</span>
-                  </div>
-                  <span className="text-[11px] font-mono text-slate-500">
-                    Akan otomatis dihitung setelah tanggal rilis tiba
-                  </span>
-                </div>
+            <div className="flex items-center gap-2 font-mono text-[11px] tabular-nums">
+              <span className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-300">
+                {releasedPrecursors.length} / {currentDetail.precursors.length} Rilis
+              </span>
+              {pendingPrecursors.length > 0 ? (
+                <span className="rounded-md border border-amber-500/35 bg-amber-500/15 px-2.5 py-1 font-semibold text-amber-300">
+                  {pendingPrecursors.length} Belum Keluar
+                </span>
+              ) : (
+                <span className="rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-slate-300">
+                  Lengkap (0 Menunggu)
+                </span>
+              )}
+            </div>
+          </div>
 
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  {pendingPrecursors.map((item, idx) => (
-                    <div
-                      key={idx}
-                      className="rounded-xl border border-slate-800 bg-slate-900/50 p-3 flex items-center justify-between gap-3"
-                    >
-                      <div className="space-y-0.5">
-                        <div className="text-xs font-bold text-slate-200">{item.name}</div>
-                        <div className="text-[11px] font-mono text-amber-400/90">
-                          ⏳ Jadwal: {item.release_date}
-                        </div>
-                      </div>
-                      <div className="text-right font-mono text-[11px] shrink-0">
-                        <div className="text-cyan-300">Fc: {item.consensus_val} {item.unit}</div>
-                        <div className="text-slate-500">Prev: {item.previous_val} {item.unit}</div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+          {/* Data Readiness Progress + Upcoming Alert */}
+          <div className="space-y-2">
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
+              <div
+                className="h-full bg-emerald-500 transition-all duration-500"
+                style={{
+                  width: `${
+                    currentDetail.precursors.length > 0
+                      ? Math.round(
+                          (releasedPrecursors.length / currentDetail.precursors.length) * 100
+                        )
+                      : 0
+                  }%`,
+                }}
+              />
+            </div>
+
+            {pendingPrecursors.length > 0 && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-3.5 py-2 text-xs text-amber-200">
+                <strong className="text-amber-300">Belum keluar sebelum rilis {currentDetail.category}: </strong>
+                <span>
+                  {pendingPrecursors
+                    .map((p) => `${p.name} (${p.release_date})`)
+                    .join(" · ")}
+                </span>
               </div>
             )}
           </div>
-        );
-      })()}
+        </div>
 
-      {/* ========================================================= */}
-      {/* 4. REKAM JEJAK RILIS AKTUAL TERBARU DARI KALENDER         */}
-      {/* ========================================================= */}
-      {relatedReleasedEvents.length > 0 && (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900/50 shadow-xl overflow-hidden">
-          <div className="border-b border-slate-800 bg-slate-950/60 px-6 py-3.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center space-x-2">
-              <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-              <h3 className="text-sm font-bold text-white">
-                Data Aktual Rilis Kalender Terbaru yang Sudah Keluar (Referensi {currentDetail.category})
-              </h3>
+        {/* Pending Indicators Section (Belum Keluar) */}
+        {pendingPrecursors.length > 0 && (
+          <div className="border-b border-slate-800/80 bg-[#0C111A]">
+            <div className="px-4 py-2.5 sm:px-6 border-b border-slate-800/60 flex items-center justify-between">
+              <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                <Clock className="h-3.5 w-3.5" />
+                <span>Indikator Belum Keluar (Menunggu Rilis Sebelum {currentDetail.category})</span>
+              </span>
+              <span className="font-mono text-[10px] text-slate-400">
+                Belum masuk hitungan skor saat ini
+              </span>
             </div>
-            <span className="text-[11px] font-mono text-slate-400">
-              Sumber: Kalender Makro AS (Bulan Berjalan)
-            </span>
-          </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-950/60 text-slate-400 font-mono border-b border-slate-800">
-                <tr>
-                  <th className="py-2.5 px-4">Tanggal</th>
-                  <th className="py-2.5 px-3">Dampak</th>
-                  <th className="py-2.5 px-4">Nama Berita Sebelumnya</th>
-                  <th className="py-2.5 px-3 text-right">Aktual</th>
-                  <th className="py-2.5 px-3 text-right">Forecast</th>
-                  <th className="py-2.5 px-3 text-right">Previous</th>
-                  <th className="py-2.5 px-4 text-right">Pengaruh ke XAUUSD</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/50">
-                {relatedReleasedEvents.slice(0, 8).map((ev) => (
-                  <tr key={ev.id} className="hover:bg-slate-800/30">
-                    <td className="py-3 px-4 font-mono text-slate-300 whitespace-nowrap">
-                      {ev.date} • {ev.time_wib} WIB
-                    </td>
-                    <td className="py-3 px-3 whitespace-nowrap">
-                      <span
-                        className={`rounded px-2 py-0.5 text-[10px] font-bold ${
-                          ev.impact === "HIGH"
-                            ? "bg-rose-950 text-rose-300 border border-rose-800"
-                            : "bg-amber-950 text-amber-300 border border-amber-800"
-                        }`}
-                      >
-                        {ev.impact}
+            <div className="divide-y divide-slate-800/60">
+              {pendingPrecursors.map((item, idx) => (
+                <div key={`pending-${idx}`} className="p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="space-y-1.5 flex-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                        <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-bold text-white">
+                          Bobot {Math.round(item.weight * 100)}%
+                        </span>
+                        <span className="rounded border border-amber-500/35 bg-amber-500/15 px-2 py-0.5 font-semibold text-amber-300">
+                          Menunggu Rilis · {item.release_date}
+                        </span>
+                        {item.last_released_ref && (
+                          <span className="rounded border border-slate-800 bg-[#090C12] px-2 py-0.5 text-slate-400">
+                            {item.last_released_ref}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-sm sm:text-base font-bold text-white">{item.name}</h3>
+                        <span className="text-[11px] text-slate-400">· {item.category}</span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 rounded-xl border border-slate-800 bg-[#090C12] px-3.5 py-2 font-mono tabular-nums text-center shrink-0">
+                      <div>
+                        <span className="block text-[9px] uppercase text-slate-500">Aktual</span>
+                        <span className="text-xs font-semibold text-amber-300">Belum rilis</span>
+                      </div>
+                      <div>
+                        <span className="block text-[9px] uppercase text-slate-500">Konsensus</span>
+                        <span className="text-xs font-semibold text-slate-200">
+                          {fmtVal(item.consensus_val, item.unit)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[9px] uppercase text-slate-500">Previous</span>
+                        <span className="text-xs text-slate-400">
+                          {fmtVal(item.previous_val, item.unit)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-r-xl border border-slate-800/80 border-l-2 border-l-amber-500/70 bg-[#0B1019] px-3.5 py-2.5">
+                    <div className="flex items-start gap-2">
+                      <Info className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" />
+                      <div className="text-xs text-slate-300 leading-relaxed">
+                        <span className="font-semibold text-slate-200">Dampak yang Ditunggu: </span>
+                        {item.fundamental_reason || item.note}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Released Indicators Section (Sudah Masuk Skor) */}
+        <div className="px-4 py-2.5 sm:px-6 border-b border-slate-800/60 bg-[#0D121B] flex items-center justify-between">
+          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            <span>Indikator Sudah Rilis (Masuk Hitungan Skor {currentDetail.category})</span>
+          </span>
+          <span className="font-mono text-[10px] text-slate-400">
+            {releasedPrecursors.length} Indikator
+          </span>
+        </div>
+
+        <div className="divide-y divide-slate-800/70">
+          {releasedPrecursors.length === 0 ? (
+            <div className="px-4 py-6 sm:px-6 text-xs text-slate-400">
+              Belum ada indikator pendukung yang rilis untuk siklus {currentDetail.target_period || currentDetail.category}. Skor prediksi akan otomatis terhitung begitu rilis indikator pertama keluar.
+            </div>
+          ) : (
+            releasedPrecursors.map((item, idx) => {
+            const released = item.is_released !== false && item.actual_val !== null;
+            const impactColor =
+              item.impact_level === "HIGH"
+                ? "border-rose-500/30 bg-rose-500/10 text-rose-300"
+                : item.impact_level === "LOW"
+                ? "border-slate-700 bg-slate-800/80 text-slate-300"
+                : "border-amber-500/30 bg-amber-500/10 text-amber-300";
+
+            const reasonBorder =
+              item.xau_impact === "BULLISH_XAU"
+                ? "border-l-emerald-500"
+                : item.xau_impact === "BEARISH_XAU"
+                ? "border-l-rose-500"
+                : "border-l-slate-600";
+
+            return (
+              <div key={idx} className="p-4 sm:p-5 space-y-3.5">
+                {/* Top Meta + Figures */}
+                <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div className="space-y-1.5 flex-1 min-w-0">
+                    <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                      <span className="rounded border border-slate-700 bg-slate-800 px-2 py-0.5 font-bold text-white">
+                        Bobot {Math.round(item.weight * 100)}%
                       </span>
-                    </td>
-                    <td className="py-3 px-4 font-semibold text-white">{ev.title}</td>
-                    <td className="py-3 px-3 text-right font-mono font-black text-emerald-300">
-                      {ev.actual}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono text-cyan-300">
-                      {ev.forecast || "-"}
-                    </td>
-                    <td className="py-3 px-3 text-right font-mono text-slate-400">
-                      {ev.previous || "-"}
-                    </td>
-                    <td className="py-3 px-4 text-right whitespace-nowrap">
-                      {renderXauImpactBadge(ev.status)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
+                      <span className={`rounded border px-2 py-0.5 font-bold ${impactColor}`}>
+                        {item.impact_level || "MEDIUM"}
+                      </span>
+                      <span className="rounded border border-slate-800 bg-[#090C12] px-2 py-0.5 text-slate-300 flex items-center gap-1">
+                        <Clock className="h-3 w-3 text-slate-400" />
+                        <span>{item.release_date}</span>
+                      </span>
+                      <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 font-semibold text-emerald-300">
+                        Sudah Rilis
+                      </span>
+                      {item.next_upcoming_date && (
+                        <span className="rounded border border-slate-800 bg-[#090C12] px-2 py-0.5 text-slate-400">
+                          Rilis berikutnya: {item.next_upcoming_date}
+                        </span>
+                      )}
+                    </div>
 
-      {/* ========================================================= */}
-      {/* 5. FAKTOR PENDUKUNG ORANG US SANA (REAL-WORLD 15%)        */}
-      {/* ========================================================= */}
-      <div className="rounded-2xl border border-amber-800/50 bg-gradient-to-br from-amber-950/20 via-slate-900 to-slate-950 p-6 shadow-xl space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3.5">
-          <div className="flex items-center space-x-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30">
-              <Sparkles className="h-4 w-4" />
-            </div>
-            <div>
-              <div className="flex items-center space-x-2">
-                <span className={`rounded border px-2 py-0.5 font-mono text-[10px] font-bold ${
-                  includeRealWorld
-                    ? "bg-amber-950 border-amber-700 text-amber-300"
-                    : "bg-slate-800 border-slate-600 text-slate-300"
-                }`}>
-                  {includeRealWorld
-                    ? "BOBOT 15% (DIGABUNGKAN) • KONDISI WARGA US"
-                    : "REFERENSI TERPISAH (0% BOBOT — TIDAK DICAMPUR KE SKOR)"}
-                </span>
-                <h2 className="text-base font-black text-white">
-                  Kondisi Riil Masyarakat & Konsumen di Amerika Serikat
-                </h2>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-sm sm:text-base font-bold text-white">{item.name}</h3>
+                      <span className="text-[11px] text-slate-400">· {item.category}</span>
+                    </div>
+                  </div>
+
+                  {/* Numeric Metrics + XAU Badge */}
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between lg:justify-end">
+                    <div className="grid grid-cols-4 gap-2 rounded-xl border border-slate-800 bg-[#090C12] px-3 py-2 font-mono tabular-nums text-center">
+                      <div>
+                        <span className="block text-[9px] uppercase text-slate-500">Aktual</span>
+                        <span
+                          className={`text-xs sm:text-sm font-bold ${
+                            released ? "text-white" : "text-slate-500"
+                          }`}
+                        >
+                          {fmtVal(item.actual_val, item.unit)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[9px] uppercase text-slate-500">Konsensus</span>
+                        <span className="text-xs font-semibold text-slate-200">
+                          {fmtVal(item.consensus_val, item.unit)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[9px] uppercase text-slate-500">Previous</span>
+                        <span className="text-xs text-slate-400">
+                          {fmtVal(item.previous_val, item.unit)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[9px] uppercase text-slate-500">Deviasi</span>
+                        <span
+                          className={`text-xs font-bold ${
+                            !released
+                              ? "text-slate-500"
+                              : item.xau_impact === "BULLISH_XAU"
+                              ? "text-emerald-400"
+                              : item.xau_impact === "BEARISH_XAU"
+                              ? "text-rose-400"
+                              : "text-slate-300"
+                          }`}
+                        >
+                          {released
+                            ? `${item.surprise_pct > 0 ? "+" : ""}${item.surprise_pct}%`
+                            : "—"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="shrink-0">{renderXauBadge(item.xau_impact)}</div>
+                  </div>
+                </div>
+
+                {/* Logical / Fundamental Explanation Box */}
+                <div
+                  className={`rounded-r-xl border border-slate-800/80 border-l-2 ${reasonBorder} bg-[#0B1019] px-3.5 py-2.5`}
+                >
+                  <div className="flex items-start gap-2">
+                    <Info className="h-3.5 w-3.5 text-amber-400 shrink-0 mt-0.5" />
+                    <div className="text-xs text-slate-300 leading-relaxed">
+                      <span className="font-semibold text-slate-200">Alasan Fundamental: </span>
+                      {item.fundamental_reason || item.note}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Data aktivitas warga AS sehari-hari (lapangan kerja, harga bensin SPBU, ekspektasi belanja) sebagai konfirmasi tambahan arah XAUUSD.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center space-x-2">
-            {renderXauImpactBadge(currentDetail.real_world_factor.signal)}
-          </div>
+            );
+          })
+          )}
         </div>
+      </section>
 
-        {/* Highlighted Factor for Current News */}
-        <div className="rounded-xl border border-amber-700/40 bg-slate-950/70 p-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="space-y-1 flex-1">
-            <div className="text-[11px] font-mono uppercase text-amber-400 font-bold">
-              Faktor Lapangan Utama untuk {currentDetail.category}:
-            </div>
-            <h3 className="text-sm font-bold text-white">
-              {currentDetail.real_world_factor.name}
-            </h3>
-            <p className="text-xs text-slate-300 leading-relaxed">
-              {currentDetail.real_world_factor.explanation}
-            </p>
-          </div>
-          <div className="shrink-0 rounded-xl border border-slate-800 bg-slate-900 px-4 py-3 text-center font-mono min-w-[140px]">
-            <span className="text-[10px] text-slate-400 block">Nilai Terkini</span>
-            <span className="text-xl font-black text-amber-300">
-              {currentDetail.real_world_factor.current_value}{" "}
-              {currentDetail.real_world_factor.unit}
-            </span>
-            <span className="block text-[11px] text-slate-400 mt-0.5">
-              Prev: {currentDetail.real_world_factor.previous_value}{" "}
-              {currentDetail.real_world_factor.unit} (
-              {currentDetail.real_world_factor.change_pct > 0 ? "+" : ""}
-              {currentDetail.real_world_factor.change_pct}%)
-            </span>
-          </div>
-        </div>
-
-        {/* 3 Street-Level US Citizen Indicators */}
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          {/* Gas Pump Price */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-200 flex items-center space-x-1.5">
-                <Fuel className="h-4 w-4 text-amber-400" />
-                <span>Harga Bensin SPBU AS</span>
-              </span>
-              <span className="font-mono text-xs font-bold text-emerald-400">
-                {pulse?.gas_pump_price?.change_pct ?? -1.91}%
-              </span>
-            </div>
-            <div className="font-mono text-lg font-black text-white">
-              ${pulse?.gas_pump_price?.current ?? 3.08}
-              <span className="text-xs font-normal text-slate-400">/galon</span>
-            </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              {pulse?.gas_pump_price?.impact_note ??
-                "Penurunan harga BBM di pompa SPBU mengurangi tekanan inflasi energi warga AS."}
-            </p>
-          </div>
-
-          {/* Consumer Labor Sentiment */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-200 flex items-center space-x-1.5">
-                <Users className="h-4 w-4 text-cyan-400" />
-                <span>Kesulitan Cari Kerja Warga AS</span>
-              </span>
-              <span className="font-mono text-xs font-bold text-cyan-400">
-                {pulse?.consumer_labor_sentiment?.change_pct ?? -7.03}%
-              </span>
-            </div>
-            <div className="font-mono text-lg font-black text-white">
-              {pulse?.consumer_labor_sentiment?.current ?? 17.2}%
-              <span className="text-xs font-normal text-slate-400"> (Solid)</span>
-            </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              {pulse?.consumer_labor_sentiment?.impact_note ??
-                "Lebih sedikit warga AS yang mengeluh sulit mencari kerja → Ekonomi masih kuat → Cenderung menekan XAUUSD."}
-            </p>
-          </div>
-
-          {/* UMich Inflation Expectation */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/60 p-4 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-slate-200 flex items-center space-x-1.5">
-                <Flame className="h-4 w-4 text-rose-400" />
-                <span>Ekspektasi Inflasi Warga AS</span>
-              </span>
-              <span className="font-mono text-xs font-bold text-slate-300">
-                1-Yr UMich
-              </span>
-            </div>
-            <div className="font-mono text-lg font-black text-white">
-              {pulse?.inflation_expectation?.current ?? 3.0}%
-              <span className="text-xs font-normal text-slate-400"> / thn</span>
-            </div>
-            <p className="text-[11px] text-slate-400 leading-relaxed">
-              {pulse?.inflation_expectation?.impact_note ??
-                "Ekspektasi inflasi konsumen AS stabil di kisaran 3.0%, membuat The Fed tidak terburu-buru memangkas suku bunga."}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {/* ========================================================= */}
-      {/* 6. PLAYBOOK KHUSUS XAUUSD (GOLD)                          */}
-      {/* ========================================================= */}
-      <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-6 shadow-xl space-y-4">
-        <div className="flex items-center space-x-2 border-b border-slate-800 pb-3">
-          <Coins className="h-5 w-5 text-amber-400" />
-          <div>
-            <h3 className="text-base font-black text-white uppercase tracking-wide">
-              Skenario Trading Khusus XAUUSD (Gold)
-            </h3>
-            <p className="text-xs text-slate-400">
-              Panduan reaksi harga Emas saat berita {currentDetail.category} dirilis ({meta.schedule}).
-            </p>
-          </div>
-        </div>
-
-        <div className="rounded-xl border border-cyan-950 bg-cyan-950/30 p-4">
-          <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-400 mb-1">
-            Kesimpulan Analisis Model:
-          </div>
-          <p className="text-xs text-slate-200 leading-relaxed">
-            {currentDetail.executive_summary}
+      {/* Concise Tactical XAU/USD Scenarios */}
+      <section className="rounded-2xl border border-slate-800/90 bg-[#0F141E] p-4 sm:p-6 space-y-4 shadow-sm">
+        <div>
+          <h3 className="text-sm sm:text-base font-bold text-white">
+            Skenario Reaksi XAU/USD ({currentDetail.category})
+          </h3>
+          <p className="text-xs text-slate-400 mt-0.5">
+            Panduan arah pergerakan harga emas berdasarkan deviasi rilis terhadap konsensus pasar.
           </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-          {/* Scenario 1: Primary */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2">
-            <div className="font-mono text-xs font-bold text-amber-300">
-              📌 Skenario Utama (Sesuai Bias Model)
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="rounded-xl border border-slate-800 bg-[#090C12] p-4 space-y-1.5">
+            <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-amber-300">
+              Skenario Utama (Bias Model)
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              {currentDetail.trading_playbook["XAUUSD (Gold)"] ||
-                (isXauBearish
-                  ? "Jika Aktual lebih tinggi dari Konsensus (Beat), USD menguat dan XAUUSD berpotensi turun tajam mencari area support terdekat."
-                  : "Jika Aktual lebih rendah dari Konsensus (Miss), USD melemah dan XAUUSD berpotensi rally naik menembus resistance.")}
+              {currentDetail.trading_playbook["XAUUSD (Gold)"]}
             </p>
           </div>
 
-          {/* Scenario 2: Alternative */}
-          <div className="rounded-xl border border-slate-800 bg-slate-950/70 p-4 space-y-2">
-            <div className="font-mono text-xs font-bold text-cyan-300">
-              🔄 Skenario Kejutan (Jika Data Berlawanan)
+          <div className="rounded-xl border border-slate-800 bg-[#090C12] p-4 space-y-1.5">
+            <div className="font-mono text-[11px] font-bold uppercase tracking-wider text-slate-300">
+              Skenario Berlawanan (Kejutan Data)
             </div>
             <p className="text-xs text-slate-300 leading-relaxed">
-              {isXauBearish
-                ? `Jika angka rilis ternyata meleset jauh di bawah konsensus (< ${currentDetail.consensus_numeric}${currentDetail.unit}), XAUUSD berpotensi berbalik arah naik (spike bullish) akibat pelemahan Dolar.`
-                : `Jika angka rilis ternyata jauh lebih kuat dari konsensus (> ${currentDetail.consensus_numeric}${currentDetail.unit}), XAUUSD berpotensi mengalami tekanan jual (spike bearish) karena penguatan Dolar.`}
+              {currentDetail.trading_playbook["Skenario Berlawanan"]}
             </p>
           </div>
         </div>
 
         {currentDetail.trading_playbook["Rekomendasi"] && (
-          <div className="flex items-start space-x-2 rounded-xl bg-amber-950/30 border border-amber-900/40 p-3 text-xs text-amber-300/90">
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-500/25 bg-amber-500/5 px-3.5 py-2.5 text-xs text-amber-200/90">
             <ShieldAlert className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
             <span>
-              <strong>Manajemen Risiko XAUUSD:</strong> {currentDetail.trading_playbook["Rekomendasi"]}
+              <strong className="text-amber-300">Manajemen Risiko: </strong>
+              {currentDetail.trading_playbook["Rekomendasi"]}
             </span>
           </div>
         )}
-      </div>
+      </section>
     </div>
   );
 };
